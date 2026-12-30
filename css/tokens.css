@@ -1,0 +1,249 @@
+/* ============================================================================
+   tambay. — Design Tokens, Themes & Accessibility Base
+   Duolingo-inspired Blue Primary + Apple HIG Clarity & Tactile Craft
+   ============================================================================ */
+
+:root {
+  /* Brand Primary (Blue) */
+  --blue-500: #1cb0f6;
+  --blue-400: #39beff;
+  --blue-600: #1899d6;
+  --blue-lip: #1280b8;
+  --blue-soft: rgba(28, 176, 246, 0.14);
+
+  /* Semantic Accents */
+  --green-500: #58cc02;
+  --green-400: #6cd816;
+  --green-lip: #46a302;
+  --green-soft: rgba(88, 204, 2, 0.14);
+
+  --amber-500: #ffc800;
+  --amber-400: #ffd433;
+  --amber-lip: #e5a900;
+  --amber-soft: rgba(255, 200, 0, 0.2);
+
+  --coral-500: #ff4b4b;
+  --coral-400: #ff6969;
+  --coral-lip: #d43636;
+  --coral-soft: rgba(255, 75, 75, 0.14);
+
+  /* Extra flat category hues */
+  --purple-500: #a560e8;
+  --purple-lip: #8240c4;
+  --teal-500: #19c3b6;
+  --teal-lip: #11988e;
+
+  /* Typography */
+  --font-sans: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Z-layers */
+  --z-base: 1;
+  --z-map-ui: 20;
+  --z-drawer: 30;
+  --z-detail: 40;
+  --z-header: 50;
+  --z-modal: 80;
+  --z-toast: 100;
+  --z-confetti: 120;
+
+  /* Tactile timing */
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-soft: 0 6px 20px rgba(18, 42, 66, 0.08);
+  --shadow-float: 0 10px 28px rgba(18, 42, 66, 0.16);
+}
+
+/* Light Mode Tokens */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f8fb;
+  --bg-subtle: #e9f1f7;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-hover: #f7fbff;
+  --surface-glass: rgba(255, 255, 255, 0.9);
+  --surface-glass-border: rgba(196, 213, 227, 0.85);
+  --border: #dce6ee;
+  --border-strong: #c4d5e3;
+  --text: #142636;
+  --text-secondary: #41586c;
+  --text-muted: #556c80;
+  --text-accent: #127bb0;
+  --navy: #0e3350;
+  --campus-pill-bg: #0e3350;
+  --campus-pill-text: #ffffff;
+  --badge-amber-text: #724c00;
+  --badge-green-text: #2a6a00;
+  --badge-coral-text: #b01e1e;
+  --backdrop: rgba(16, 32, 46, 0.52);
+
+  /* Mapbox container & marker tokens (Light) */
+  --map-bg: #e7f0f6;
+  --pin-ring: #ffffff;
+}
+
+/* Dark Mode Tokens (no pure #000) */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101a23;
+  --bg-subtle: #15222d;
+  --surface: #1b2834;
+  --surface-elevated: #213140;
+  --surface-hover: #243647;
+  --surface-glass: rgba(27, 40, 52, 0.88);
+  --surface-glass-border: rgba(57, 83, 106, 0.85);
+  --border: #2a3e50;
+  --border-strong: #39536a;
+  --text: #f0f6fa;
+  --text-secondary: #b5cad9;
+  --text-muted: #8ca8bd;
+  --text-accent: #52c6ff;
+  --navy: #d9eefc;
+  --campus-pill-bg: #0e3350;
+  --campus-pill-text: #ffffff;
+  --badge-amber-text: #ffd952;
+  --badge-green-text: #7ee32b;
+  --badge-coral-text: #ff7c7c;
+  --backdrop: rgba(7, 13, 19, 0.72);
+  --shadow-soft: 0 8px 24px rgba(4, 10, 16, 0.36);
+  --shadow-float: 0 12px 32px rgba(4, 10, 16, 0.5);
+
+  /* Mapbox container & marker tokens (Dark) */
+  --map-bg: #111c26;
+  --pin-ring: #1b2834;
+}
+
+/* Base Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.45;
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg {
+  display: block;
+}
+
+h1, h2, h3, h4, p {
+  margin: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Visible accessible focus ring */
+:focus-visible {
+  outline: 3px solid var(--blue-500);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Motion guard */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

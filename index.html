@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="tambay. — Turn your vacant college class gaps into discoverable nearby hangout spots across Philippine campuses.">
+  <meta name="theme-color" content="#1CB0F6">
+  <title>tambay. — Turn vacant hours into your next tambayan</title>
+
+  <!-- Prevent theme flash before stylesheets load -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('tambay_state_v1');
+        var theme = raw ? JSON.parse(raw).theme : null;
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Mapbox GL JS -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/map.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Onboarding View (Steps 1–4) -->
+    <section id="onboarding-view" class="onboarding-view" aria-label="Onboarding">
+      <header class="onboarding-header">
+        <div class="onboarding-header-inner">
+          <button
+            type="button"
+            id="ob-back-btn"
+            class="icon-btn icon-btn--ghost"
+            aria-label="Go back"
+            title="Go back"
+          ></button>
+
+          <div class="ob-progress-wrap" aria-label="Onboarding progress">
+            <div class="ob-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1" id="ob-progressbar">
+              <div class="ob-progress-fill" id="ob-progress-fill"></div>
+            </div>
+            <span class="ob-step-label" id="ob-step-label">1 / 4</span>
+          </div>
+
+          <button
+            type="button"
+            class="icon-btn theme-toggle-btn"
+            data-action="toggle-theme"
+            aria-label="Switch to dark mode"
+            title="Toggle Light / Dark mode"
+          ></button>
+        </div>
+      </header>
+
+      <main id="onboarding-content" class="onboarding-content" tabindex="-1"></main>
+    </section>
+
+    <!-- Main Map & Area List Workspace -->
+    <section id="map-view" class="map-view hidden" aria-label="Tambayan Map and List">
+      <header id="map-header" class="map-header"></header>
+
+      <div id="map-workspace" class="map-workspace">
+        <!-- Area List Drawer (Desktop side panel / Mobile collapsible bottom sheet) -->
+        <aside id="area-drawer" class="area-drawer" aria-label="Nearby tambayans list">
+          <div class="drawer-handle-zone" id="drawer-handle-zone">
+            <button
+              type="button"
+              id="mobile-sheet-toggle"
+              class="mobile-sheet-toggle"
+              aria-expanded="true"
+              aria-controls="drawer-body"
+            >
+              <span class="sheet-grabber" aria-hidden="true"></span>
+              <span class="sheet-peek-row">
+                <span class="sheet-peek-title" id="sheet-peek-title">Spots (0)</span>
+                <span class="sheet-peek-action" id="sheet-peek-action">Hide list</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="drawer-desktop-header">
+            <div class="drawer-title-group">
+              <h2 class="drawer-title">Nearby Tambayans</h2>
+              <span class="count-pill" id="drawer-count-pill">0</span>
+            </div>
+            <button
+              type="button"
+              id="desktop-collapse-btn"
+              class="btn btn--secondary btn--sm drawer-collapse-btn"
+              aria-label="Minimize spots list"
+              title="Minimize spots list"
+            ></button>
+          </div>
+
+          <div id="drawer-filters" class="drawer-filters"></div>
+
+          <div id="drawer-body" class="drawer-body" role="region" aria-label="Tambayan results">
+            <div id="spots-list" class="spots-list"></div>
+          </div>
+        </aside>
+
+        <!-- Interactive Mapbox Map Area -->
+        <main class="map-stage" id="map-stage" aria-label="Interactive campus map">
+          <div id="map-viewport" class="map-viewport"></div>
+
+          <!-- Mapbox Token Setup Overlay (shown when no token is saved) -->
+          <div id="mapbox-token-overlay" class="mapbox-token-overlay hidden" role="region" aria-label="Mapbox access token setup"></div>
+
+          <!-- Floating Show Spots pill (shown when desktop drawer is minimized) -->
+          <button
+            type="button"
+            id="show-spots-pill"
+            class="btn btn--secondary floating-show-spots hidden"
+            aria-label="Show spots list"
+          ></button>
+
+          <!-- Floating Add Tambayan Step 1: Drop Pin Banner -->
+          <div id="pin-drop-banner" class="pin-drop-banner hidden" role="status" aria-live="polite"></div>
+
+          <!-- Map Legend / Route hint -->
+          <div id="map-route-chip" class="map-route-chip hidden" aria-live="polite"></div>
+
+          <!-- Floating Zoom, Recenter & Mapbox Token Controls -->
+          <div class="map-controls" role="group" aria-label="Map zoom controls">
+            <button type="button" class="map-ctrl-btn" id="map-zoom-in" aria-label="Zoom in" title="Zoom in"></button>
+            <button type="button" class="map-ctrl-btn" id="map-zoom-out" aria-label="Zoom out" title="Zoom out"></button>
+            <button type="button" class="map-ctrl-btn" id="map-recenter" aria-label="Recenter map" title="Recenter map"></button>
+            <button type="button" class="map-ctrl-btn" id="map-token-btn" aria-label="Mapbox token settings" title="Mapbox token settings"></button>
+          </div>
+
+          <!-- Quick Spot Preview Banner on mobile when a pin is tapped & sheet collapsed -->
+          <div id="map-selected-preview" class="map-selected-preview hidden"></div>
+        </main>
+
+        <!-- Spot Detail Sheet / Drawer -->
+        <aside
+          id="detail-sheet"
+          class="detail-sheet hidden"
+          role="dialog"
+          aria-modal="false"
+          aria-label="Tambayan details"
+        ></aside>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal Layer (Report, Add Spot Step 2, Add Custom School, School Switcher, Schedule Menu) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
+    <div id="modal-dialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+  </div>
+
+  <!-- Confetti Canvas -->
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Toast Notifications -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
