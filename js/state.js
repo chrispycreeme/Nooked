@@ -108,6 +108,7 @@ export const state = {
   activeTags: [],
   selectedSpotId: null,
   detailOpen: false,
+  detailDetent: 'half', // 'peek' | 'half' | 'full' (mobile resizable sheet)
   drawerCollapsed: false,
   pinDropMode: false,
   draftPin: null, // { lng, lat }

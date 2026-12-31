@@ -270,6 +270,7 @@ let lastDupWarnState = false;
 const mapInstance = new TambayMap(document.getElementById('map-viewport'), {
   onSelectSpot: (spotId) => {
     sound.play('select');
+    if (!state.detailOpen) state.detailDetent = 'half';
     state.selectedSpotId = spotId;
     state.detailOpen = true;
     renderMapWorkspace();
@@ -1652,6 +1653,7 @@ function renderSpotsList(filtered) {
       if (e.target.closest('[data-upvote-id], [data-report-id]')) return;
       sound.play('select');
       const id = card.getAttribute('data-card-spot-id');
+      if (!state.detailOpen) state.detailDetent = 'half';
       state.selectedSpotId = id;
       state.detailOpen = true;
       const item = filtered.find((x) => x.spot.id === id);
@@ -1730,15 +1732,26 @@ function renderSelectedPreviewBanner(filtered) {
     <button type="button" class="btn btn--primary btn--sm" id="preview-open-detail">Details</button>
   `;
   mapSelectedPreview.querySelector('#preview-open-detail').addEventListener('click', () => {
+    state.detailDetent = 'half';
     state.detailOpen = true;
     renderMapWorkspace();
   });
+}
+
+function cycleDetailDetent() {
+  const order = { half: 'full', full: 'peek', peek: 'half' };
+  const next = order[state.detailDetent] || 'half';
+  const prev = state.detailDetent;
+  state.detailDetent = next;
+  sound.play(next === 'full' || (prev === 'peek' && next === 'half') ? 'expand' : 'collapse');
+  renderMapWorkspace();
 }
 
 function renderDetailSheet(filtered) {
   const item = filtered.find((x) => x.spot.id === state.selectedSpotId);
   if (!item || !state.detailOpen || state.pinDropMode) {
     detailSheet.classList.add('hidden');
+    detailSheet.style.height = '';
     return;
   }
 
@@ -1748,6 +1761,19 @@ function renderDetailSheet(filtered) {
   const isUpvoted = spotsRepo.isUpvoted(spot.id);
   const upvoteCount = spotsRepo.getUpvoteCount(spot);
   const isReported = spotsRepo.isReported(spot.id);
+  const detent = state.detailDetent || 'half';
+  const resizeIcon = detent === 'full' ? renderIcon('chevronDown') : renderIcon('chevronUp');
+  const resizeLabel = detent === 'full' ? 'Shrink details' : detent === 'peek' ? 'Expand details' : 'Expand details fully';
+
+  detailSheet.classList.remove('hidden', 'detail-sheet--peek', 'detail-sheet--half', 'detail-sheet--full', 'is-dragging');
+  detailSheet.classList.add(`detail-sheet--${detent}`);
+  detailSheet.style.height = '';
+
+  // On mobile, collapse the background list drawer when peeking/viewing details so the real map shines through
+  if (window.innerWidth < 900 && detent === 'peek' && !state.drawerCollapsed) {
+    state.drawerCollapsed = true;
+    syncDrawerCollapsedUI(filtered.length);
+  }
 
   const decisionHtml = gap
     ? `
@@ -1781,17 +1807,23 @@ function renderDetailSheet(filtered) {
       </div>
     `;
 
-  detailSheet.classList.remove('hidden');
   detailSheet.innerHTML = `
-    <div class="detail-grabber-bar" id="detail-grabber-bar" aria-hidden="true"></div>
-    <div class="detail-scroll">
+    <div class="detail-drag-header" id="detail-drag-header">
+      <div class="detail-grabber-bar" aria-hidden="true"></div>
       <div class="detail-hero">
         ${renderCategoryBanner(spot.category)}
-        <button type="button" class="icon-btn detail-close-btn" id="detail-close-btn" aria-label="Close details">
+      </div>
+      <div class="detail-sheet-controls">
+        <button type="button" class="icon-btn detail-ctrl-btn detail-resize-btn" id="detail-resize-btn" aria-label="${esc(resizeLabel)}" title="${esc(resizeLabel)}">
+          ${resizeIcon}
+        </button>
+        <button type="button" class="icon-btn detail-ctrl-btn" id="detail-close-btn" aria-label="Close details" title="Close details">
           ${renderIcon('x')}
         </button>
       </div>
+    </div>
 
+    <div class="detail-scroll">
       <div class="detail-content">
         <div>
           <h2 class="detail-title">${esc(spot.name)}</h2>
@@ -1830,22 +1862,92 @@ function renderDetailSheet(filtered) {
     </div>
   `;
 
-  // Native swipe-down dismiss gesture on mobile detail sheet hero/grabber
-  const detailHero = detailSheet.querySelector('.detail-hero');
-  if (detailHero) {
+  // Smooth live drag + tap-to-cycle detents on mobile (< 900px)
+  const dragHeader = detailSheet.querySelector('#detail-drag-header');
+  if (dragHeader) {
     let startY = null;
-    detailHero.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
+    let startTime = 0;
+    let startHeight = 0;
+    let moved = false;
+
+    dragHeader.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth >= 900 || e.target.closest('button')) return;
+      try { dragHeader.setPointerCapture(e.pointerId); } catch {}
       startY = e.clientY;
+      startTime = performance.now();
+      startHeight = detailSheet.getBoundingClientRect().height;
+      moved = false;
+      detailSheet.classList.add('is-dragging');
     });
-    detailHero.addEventListener('pointerup', (e) => {
-      if (startY !== null && e.clientY - startY > 48 && window.innerWidth < 900) {
+
+    dragHeader.addEventListener('pointermove', (e) => {
+      if (startY === null || window.innerWidth >= 900) return;
+      const dy = e.clientY - startY;
+      if (Math.abs(dy) > 5) moved = true;
+      const workspaceH = document.getElementById('map-workspace').getBoundingClientRect().height || window.innerHeight;
+      const nextH = Math.max(84, Math.min(workspaceH * 0.92, startHeight - dy));
+      detailSheet.style.height = `${nextH}px`;
+    });
+
+    const finishDrag = (e) => {
+      if (startY === null) return;
+      const elapsed = Math.max(1, performance.now() - startTime);
+      const dy = e.clientY - startY;
+      const velocity = dy / elapsed; // px/ms (+ is downward)
+      const finalH = detailSheet.getBoundingClientRect().height;
+      const workspaceH = document.getElementById('map-workspace').getBoundingClientRect().height || window.innerHeight;
+      const wasTap = !moved;
+
+      startY = null;
+      detailSheet.classList.remove('is-dragging');
+      detailSheet.style.height = '';
+
+      if (wasTap) {
+        cycleDetailDetent();
+        return;
+      }
+
+      const peekH = Math.max(196, workspaceH * 0.28);
+      const halfH = workspaceH * 0.54;
+      const fullH = workspaceH * 0.88;
+
+      if (finalH < 120 || (state.detailDetent === 'peek' && velocity > 0.55 && dy > 40)) {
+        sound.play('close');
         state.detailOpen = false;
         renderMapWorkspace();
+        return;
       }
-      startY = null;
-    });
+
+      let target;
+      // Short fast flicks step one detent; long drags always snap to the nearest detent to where you released
+      const isShortFlick = Math.abs(dy) < 160;
+      if (isShortFlick && velocity < -0.45) {
+        target = state.detailDetent === 'peek' ? 'half' : 'full';
+      } else if (isShortFlick && velocity > 0.45) {
+        target = state.detailDetent === 'full' ? 'half' : 'peek';
+      } else {
+        const dists = [
+          { d: 'peek', diff: Math.abs(finalH - peekH) },
+          { d: 'half', diff: Math.abs(finalH - halfH) },
+          { d: 'full', diff: Math.abs(finalH - fullH) },
+        ].sort((a, b) => a.diff - b.diff);
+        target = dists[0].d;
+      }
+
+      const rank = { peek: 0, half: 1, full: 2 };
+      const prevRank = rank[state.detailDetent] ?? 1;
+      state.detailDetent = target;
+      if (rank[target] !== prevRank) {
+        sound.play(rank[target] > prevRank ? 'expand' : 'collapse');
+      }
+      renderMapWorkspace();
+    };
+
+    dragHeader.addEventListener('pointerup', finishDrag);
+    dragHeader.addEventListener('pointercancel', finishDrag);
   }
+
+  detailSheet.querySelector('#detail-resize-btn')?.addEventListener('click', cycleDetailDetent);
 
   detailSheet.querySelector('#detail-close-btn').addEventListener('click', () => {
     sound.play('close');
@@ -2481,6 +2583,9 @@ document.getElementById('map-token-btn').addEventListener('click', () => {
 
 window.addEventListener('resize', () => {
   if (state.onboardingComplete) {
+    if (window.innerWidth >= 900) {
+      detailSheet.style.height = '';
+    }
     const count = getFilteredEvaluatedSpots(getEvaluatedCampusSpots()).length;
     syncDrawerCollapsedUI(count);
     mapInstance.resize();
