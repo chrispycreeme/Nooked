@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Sign in to tambay. — Turn your vacant college class gaps into discoverable nearby hangout spots.">
+  <meta name="theme-color" content="#1CB0F6">
+  <title>Sign in — tambay.</title>
+
+  <!-- Prevent theme flash before stylesheets load -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('tambay_state_v1');
+        var theme = raw ? JSON.parse(raw).theme : null;
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <section class="onboarding-view" aria-label="Sign in">
+      <header class="onboarding-header">
+        <div class="onboarding-header-inner" style="justify-content:flex-end;">
+          <div class="ob-header-actions">
+            <button
+              type="button"
+              class="icon-btn sound-toggle-btn"
+              data-action="toggle-sound"
+              aria-label="Mute sound effects"
+              aria-pressed="true"
+              title="Toggle sound effects"
+            ></button>
+            <button
+              type="button"
+              class="icon-btn theme-toggle-btn"
+              data-action="toggle-theme"
+              aria-label="Switch to dark mode"
+              title="Toggle Light / Dark mode"
+            ></button>
+          </div>
+        </div>
+      </header>
+
+      <main id="login-root" class="onboarding-content" tabindex="-1"></main>
+    </section>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/login.js"></script>
+</body>
+</html>

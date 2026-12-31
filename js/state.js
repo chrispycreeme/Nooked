@@ -68,13 +68,23 @@ function loadPersistedState() {
       : [];
 
     // Drop legacy userSpots lacking valid WGS84 coordinates so Mapbox never crashes
+    // Backfill `addedBy` on any legacy persisted community spots
     const userSpots = Array.isArray(parsed.userSpots)
-      ? parsed.userSpots.filter((s) => isValidLngLat(s))
+      ? parsed.userSpots
+          .filter((s) => isValidLngLat(s))
+          .map((s) => (s.userAdded && !s.addedBy ? { ...s, addedBy: 'Community Student' } : s))
       : [];
+
+    // Normalize setup step to 1..3 (1=Campus, 2=Transport, 3=Schedule)
+    // Legacy state stored 1=Login, 2=Campus, 3=Transport, 4=Schedule
+    let onboardingStep = typeof parsed.onboardingStep === 'number' ? parsed.onboardingStep : 1;
+    if (onboardingStep > 3) onboardingStep = 3;
+    if (onboardingStep < 1) onboardingStep = 1;
 
     return {
       ...defaults,
       ...parsed,
+      onboardingStep,
       customSchools,
       scheduleBlocks: Array.isArray(parsed.scheduleBlocks) ? parsed.scheduleBlocks : [],
       userSpots,
@@ -168,6 +178,32 @@ export function toggleSound() {
   return setSoundEnabled(!state.soundEnabled);
 }
 
+export function setUser(user) {
+  state.user = user || null;
+  persistState();
+  return state.user;
+}
+
+export function updateUserProfile({ name, email = '' }) {
+  const cleanName = String(name || '').trim() || 'Student';
+  const cleanEmail = String(email || '').trim();
+  state.user = {
+    ...(state.user || {}),
+    name: cleanName,
+    email: cleanEmail,
+    isGuest: false,
+  };
+  persistState();
+  return state.user;
+}
+
+export function signOutUser() {
+  state.user = null;
+  state.onboardingComplete = false;
+  state.onboardingStep = 1;
+  persistState();
+}
+
 export function getAllCampuses() {
   return [...CAMPUSES, ...state.customSchools];
 }
@@ -253,11 +289,13 @@ export const spotsRepo = {
   },
 
   add(newSpotData) {
+    const defaultAuthor = state.user?.name ? state.user.name : 'Student';
     const spot = {
       id: `user-${Date.now().toString(36)}`,
       days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
       upvotes: 0,
       userAdded: true,
+      addedBy: newSpotData.addedBy || defaultAuthor,
       createdAt: new Date().toISOString(),
       ...newSpotData,
     };

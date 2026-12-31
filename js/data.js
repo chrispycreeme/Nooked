@@ -193,6 +193,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 42,
     userAdded: true,
+    addedBy: 'Bea Reyes',
   }),
   makeSpot({
     id: 'gc-2',
@@ -231,6 +232,7 @@ export const SEED_SPOTS = [
     tags: ['₱', 'Group'],
     upvotes: 27,
     userAdded: true,
+    addedBy: 'Carlo Mendoza',
   }),
   makeSpot({
     id: 'gc-5',
@@ -295,6 +297,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con'],
     upvotes: 36,
     userAdded: true,
+    addedBy: 'Trisha Dizon',
   }),
   makeSpot({
     id: 'cc-2',
@@ -333,6 +336,7 @@ export const SEED_SPOTS = [
     tags: ['₱', 'Group'],
     upvotes: 19,
     userAdded: true,
+    addedBy: 'Miggy Santos',
   }),
   makeSpot({
     id: 'cc-5',
@@ -397,6 +401,7 @@ export const SEED_SPOTS = [
     tags: ['₱', 'Group'],
     upvotes: 112,
     userAdded: true,
+    addedBy: 'Gabe Villanueva',
   }),
   makeSpot({
     id: 'upd-3',
@@ -423,6 +428,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Group'],
     upvotes: 54,
     userAdded: true,
+    addedBy: 'Sam Bautista',
   }),
   makeSpot({
     id: 'upd-5',
@@ -487,6 +493,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 77,
     userAdded: true,
+    addedBy: 'Kaye Navarro',
   }),
   makeSpot({
     id: 'ust-2',
@@ -525,6 +532,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 58,
     userAdded: true,
+    addedBy: 'Enzo Ramos',
   }),
   makeSpot({
     id: 'ust-5',
@@ -589,6 +597,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Group'],
     upvotes: 52,
     userAdded: true,
+    addedBy: 'Chloe Garcia',
   }),
   makeSpot({
     id: 'admu-2',
@@ -627,6 +636,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 29,
     userAdded: true,
+    addedBy: 'Nico Aquino',
   }),
   makeSpot({
     id: 'admu-5',
@@ -656,6 +666,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con'],
     upvotes: 63,
     userAdded: true,
+    addedBy: 'Mika Torres',
   }),
   makeSpot({
     id: 'dlsu-2',
@@ -681,6 +692,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 44,
     userAdded: true,
+    addedBy: 'Rafael Cruz',
   }),
   makeSpot({
     id: 'dlsu-4',
@@ -721,6 +733,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Quiet'],
     upvotes: 56,
     userAdded: true,
+    addedBy: 'Jillian Ong',
   }),
   makeSpot({
     id: 'slu-2',
@@ -759,6 +772,7 @@ export const SEED_SPOTS = [
     tags: ['₱', 'Group'],
     upvotes: 40,
     userAdded: true,
+    addedBy: 'Paolo Soriano',
   }),
   makeSpot({
     id: 'slu-5',
@@ -787,6 +801,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 49,
     userAdded: true,
+    addedBy: 'Denise Lim',
   }),
   makeSpot({
     id: 'usc-2',
@@ -812,6 +827,7 @@ export const SEED_SPOTS = [
     tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
     upvotes: 35,
     userAdded: true,
+    addedBy: 'Marco Flores',
   }),
   makeSpot({
     id: 'usc-4',
@@ -863,6 +879,7 @@ export function createStarterSpotsForCustomCampus(
       tags: ['Wi-Fi', 'Outlets', 'Air-con'],
       upvotes: 14,
       userAdded: true,
+      addedBy: 'Community Student',
     }),
     makeSpot({
       id: `${campusId}-s2`,
@@ -889,6 +906,7 @@ export function createStarterSpotsForCustomCampus(
       tags: ['Wi-Fi', 'Outlets', 'Air-con', 'Quiet'],
       upvotes: 11,
       userAdded: true,
+      addedBy: 'Community Student',
     }),
     makeSpot({
       id: `${campusId}-s4`,

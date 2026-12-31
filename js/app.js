@@ -39,10 +39,12 @@ import {
   getSelectedTransportMode,
   persistState,
   setMapboxToken,
+  signOutUser,
   spotsRepo,
   state,
   toggleSound,
   toggleTheme,
+  updateUserProfile,
 } from './state.js';
 import { TambayMap, checkDuplicateProximity } from './map.js';
 import { sound } from './sound.js';
@@ -173,6 +175,27 @@ function syncSoundButtons() {
     btn.innerHTML = icon;
     btn.classList.toggle('is-muted', !enabled);
     btn.setAttribute('aria-pressed', String(enabled));
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+  });
+}
+
+function getUserInitial() {
+  const name = state.user?.name?.trim();
+  if (!name || state.user?.isGuest) return '';
+  return name[0].toUpperCase();
+}
+
+function syncAccountButtons() {
+  const initial = getUserInitial();
+  const label = state.user
+    ? state.user.isGuest
+      ? 'Account settings (Guest)'
+      : `Account settings (${state.user.name})`
+    : 'Account settings';
+
+  document.querySelectorAll('[data-action="open-account"]').forEach((btn) => {
+    btn.innerHTML = initial ? esc(initial) : renderIcon('user');
     btn.setAttribute('aria-label', label);
     btn.setAttribute('title', label);
   });
@@ -328,6 +351,7 @@ function scheduleMapResize() {
 function renderApp() {
   syncThemeButtons();
   syncSoundButtons();
+  syncAccountButtons();
   if (state.onboardingComplete) {
     onboardingView.classList.add('hidden');
     mapView.classList.remove('hidden');
@@ -342,10 +366,15 @@ function renderApp() {
 
 function goToOnboardingStep(step) {
   stopScanTimer();
-  state.onboardingStep = Math.max(1, Math.min(4, step));
+  state.onboardingStep = Math.max(1, Math.min(3, step));
   state.onboardingComplete = false;
   persistState();
   renderApp();
+}
+
+function goToLoginPage() {
+  stopScanTimer();
+  window.location.href = `login.html${window.location.search}`;
 }
 
 function finishOnboarding({ skipSchedule = false } = {}) {
@@ -366,93 +395,38 @@ function finishOnboarding({ skipSchedule = false } = {}) {
 }
 
 /* ============================================================================
-   ONBOARDING FLOW (Steps 1–4)
+   MAIN SETUP FLOW (Steps 1–3: Campus › Transport › Schedule)
+   Login lives on its own standalone page: login.html
    ============================================================================ */
 
 function renderOnboarding() {
-  const step = state.onboardingStep;
+  const step = Math.max(1, Math.min(3, state.onboardingStep));
+  state.onboardingStep = step;
   const progressWrap = document.getElementById('ob-progress-wrap');
+  progressWrap.classList.remove('is-invisible');
 
-  // Count Welcome/Login separately; show 1/3 -> 2/3 -> 3/3 (filled only after confirmation!)
-  if (step === 1) {
-    progressWrap.classList.add('is-invisible');
-    obProgressFill.style.width = '0%';
-    obProgressBar.setAttribute('aria-valuenow', '0');
-  } else {
-    progressWrap.classList.remove('is-invisible');
-    const pct =
-      step === 2
-        ? 33
-        : step === 3
-          ? 66
-          : state.scheduleSubView === 'scanning'
-            ? 88
-            : state.scheduleSubView === 'confirm'
-              ? 96
-              : 78;
-    obProgressFill.style.width = `${pct}%`;
-    obProgressBar.setAttribute('aria-valuenow', String(pct));
-    obStepLabel.textContent = `${step - 1} / 3`;
-  }
+  const pct =
+    step === 1
+      ? 33
+      : step === 2
+        ? 66
+        : state.scheduleSubView === 'scanning'
+          ? 88
+          : state.scheduleSubView === 'confirm'
+            ? 96
+            : 78;
+  obProgressFill.style.width = `${pct}%`;
+  obProgressBar.setAttribute('aria-valuenow', String(pct));
+  obStepLabel.textContent = `${step} / 3`;
 
   obBackBtn.innerHTML = renderIcon('back');
-  obBackBtn.classList.toggle('is-invisible', step === 1);
+  obBackBtn.classList.remove('is-invisible');
+  obBackBtn.setAttribute('aria-label', step === 1 ? 'Back to sign in' : 'Go back');
+  obBackBtn.setAttribute('title', step === 1 ? 'Back to sign in' : 'Go back');
 
-  if (step === 1) renderLoginStep();
-  else if (step === 2) renderSchoolStep();
-  else if (step === 3) renderTransportStep();
+  if (step === 1) renderSchoolStep();
+  else if (step === 2) renderTransportStep();
   else renderScheduleStep();
-}
-
-/* -------- Step 1: Mock Login -------- */
-function renderLoginStep() {
-  const savedName = state.user?.name || '';
-  const savedEmail = state.user?.email || '';
-
-  onboardingContent.innerHTML = `
-    <div class="login-shell">
-      <div class="login-card">
-        <div class="login-mascot">${renderTambi('welcome')}</div>
-        <div class="brand-wordmark brand-wordmark--lg">tambay<span class="brand-dot">.</span></div>
-        <p class="login-tagline">Turn your vacant hours into your next tambayan.</p>
-
-        <form id="login-form" class="login-form" novalidate>
-          <div class="field">
-            <label class="field-label" for="login-name">Nickname or Name</label>
-            <input id="login-name" class="input" type="text" placeholder="e.g. Carlo, Bea, Miggy" value="${esc(savedName)}" autocomplete="given-name">
-          </div>
-          <div class="field">
-            <label class="field-label" for="login-email">School Email (optional)</label>
-            <input id="login-email" class="input" type="email" placeholder="you@campus.edu.ph" value="${esc(savedEmail)}" autocomplete="email">
-          </div>
-          <button type="submit" class="btn btn--primary btn--lg btn--full">Let's Go</button>
-        </form>
-
-        <div class="divider-or">or</div>
-
-        <button type="button" id="guest-btn" class="btn btn--secondary btn--full">
-          Continue as Guest
-        </button>
-      </div>
-    </div>
-  `;
-
-  onboardingContent.querySelector('#login-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    sound.play('press');
-    const name = onboardingContent.querySelector('#login-name').value.trim() || 'Student';
-    const email = onboardingContent.querySelector('#login-email').value.trim();
-    state.user = { name, email, isGuest: false };
-    persistState();
-    goToOnboardingStep(2);
-  });
-
-  onboardingContent.querySelector('#guest-btn').addEventListener('click', () => {
-    sound.play('press');
-    state.user = { name: 'Guest Student', email: '', isGuest: true };
-    persistState();
-    goToOnboardingStep(2);
-  });
 }
 
 /* -------- Step 2: Searchable Choose School -------- */
@@ -641,7 +615,7 @@ function renderSchoolStep() {
   onboardingContent.querySelector('#school-continue-btn').addEventListener('click', () => {
     sound.play('press');
     persistState();
-    goToOnboardingStep(3);
+    goToOnboardingStep(2);
   });
 
   renderSchoolStepRegionChips();
@@ -690,7 +664,7 @@ function openCustomSchoolModal() {
     if (state.onboardingComplete) {
       renderMapWorkspace();
     } else {
-      goToOnboardingStep(3);
+      goToOnboardingStep(2);
     }
   });
 }
@@ -743,7 +717,7 @@ function renderTransportStep() {
 
   onboardingContent.querySelector('#tr-continue-btn').addEventListener('click', () => {
     sound.play('press');
-    goToOnboardingStep(4);
+    goToOnboardingStep(3);
   });
 }
 
@@ -939,7 +913,7 @@ function renderScanStage(incomingBlocks = null) {
       persistState();
 
       window.setTimeout(() => {
-        if (!state.onboardingComplete && state.onboardingStep === 4 && state.scheduleSubView === 'scanning') {
+        if (!state.onboardingComplete && state.onboardingStep === 3 && state.scheduleSubView === 'scanning') {
           state.scheduleSubView = 'confirm';
           renderScheduleConfirmView();
           // Brief localized burst centered on the success banner so it never obscures the timeline
@@ -1294,6 +1268,7 @@ function renderMapWorkspace() {
   renderSelectedPreviewBanner(filtered);
   syncThemeButtons();
   syncSoundButtons();
+  syncAccountButtons();
 }
 
 function renderMapHeader(campus) {
@@ -1335,6 +1310,7 @@ function renderMapHeader(campus) {
         </button>
         <button type="button" class="icon-btn sound-toggle-btn" data-action="toggle-sound" aria-label="Toggle sound effects" aria-pressed="true"></button>
         <button type="button" class="icon-btn theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle theme"></button>
+        <button type="button" class="icon-btn account-btn" data-action="open-account" aria-label="Account settings"></button>
       </div>
     </div>
 
@@ -1623,6 +1599,12 @@ function renderSpotsList(filtered) {
 
           <p class="spot-desc">${esc(spot.description)}</p>
 
+          ${
+            spot.userAdded
+              ? `<div class="spot-added-by">${renderIcon('user')}<span>Added by: <strong>${esc(spot.addedBy || 'Community Student')}</strong></span></div>`
+              : ''
+          }
+
           <div class="spot-meta-row">
             <span><span class="open-dot ${evalResult.isOpen ? '' : 'is-closed'}"></span>${evalResult.isOpen ? 'Open' : 'Closed'}</span>
             <span class="meta-sep" aria-hidden="true">·</span>
@@ -1824,6 +1806,12 @@ function renderDetailSheet(filtered) {
 
         ${decisionHtml}
 
+        ${
+          spot.userAdded
+            ? `<div class="spot-added-by" style="font-size:0.84rem;">${renderIcon('user')}<span>Added by: <strong>${esc(spot.addedBy || 'Community Student')}</strong></span></div>`
+            : ''
+        }
+
         <p class="detail-desc">${esc(spot.description)}</p>
 
         ${(spot.tags || []).length ? `<div class="spot-tag-row">${spot.tags.map((t) => `<span class="chip" style="padding:4px 10px;font-size:0.76rem;min-height:30px;">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -1997,17 +1985,123 @@ function openSchoolSwitcherModal() {
   document.getElementById('switcher-add-custom-btn').addEventListener('click', openCustomSchoolModal);
 }
 
-function openScheduleMenuModal() {
-  const gaps = getAllGaps();
+function openAccountModal() {
+  const user = state.user || { name: 'Guest Student', email: '', isGuest: true };
+  const initial = getUserInitial();
+  const displayName = user.isGuest ? 'Guest Student' : user.name;
+  const subLabel = user.isGuest ? 'Guest session · local only' : user.email || 'No email added';
+  const submittedCount = state.userSpots.filter((s) => !String(s.id).includes('-s')).length;
+  const upvoteCount = Object.keys(state.upvotes || {}).length;
+
   openModal(
     `
       <div class="modal-head">
-        <h2 class="modal-title" id="modal-title">Schedule &amp; Setup</h2>
+        <h2 class="modal-title" id="modal-title">Account Settings</h2>
+        <button type="button" class="icon-btn icon-btn--ghost" data-close-modal aria-label="Close">${renderIcon('x')}</button>
+      </div>
+      <div class="modal-body">
+        <div class="account-profile-card">
+          <span class="account-avatar-lg" aria-hidden="true">${initial ? esc(initial) : renderIcon('user')}</span>
+          <div class="account-profile-meta">
+            <div class="account-profile-name">${esc(displayName)}</div>
+            <div class="account-profile-sub">${esc(subLabel)}</div>
+          </div>
+        </div>
+
+        <div class="account-stats-row">
+          <div class="account-stat-tile">
+            <div class="account-stat-value">${submittedCount}</div>
+            <div class="account-stat-label">Spots Added</div>
+          </div>
+          <div class="account-stat-tile">
+            <div class="account-stat-value">${upvoteCount}</div>
+            <div class="account-stat-label">Upvotes Given</div>
+          </div>
+        </div>
+
+        <form id="account-profile-form" class="modal-body" style="gap:10px;">
+          <div class="field">
+            <label class="field-label" for="acct-name">Display Name (shown on “Added by:”)</label>
+            <input id="acct-name" class="input" type="text" required placeholder="e.g. Alyssa" value="${esc(user.isGuest ? '' : user.name)}">
+          </div>
+          <div class="field">
+            <label class="field-label" for="acct-email">School Email (optional)</label>
+            <input id="acct-email" class="input" type="email" placeholder="you@campus.edu.ph" value="${esc(user.email || '')}">
+          </div>
+          <button type="submit" class="btn btn--primary btn--full">Save Profile</button>
+        </form>
+
+        <div class="account-prefs-row">
+          <button type="button" class="btn btn--secondary btn--sm" id="acct-sound-btn">
+            ${state.soundEnabled ? renderIcon('volumeOn') : renderIcon('volumeOff')}
+            <span>${state.soundEnabled ? 'Sound: On' : 'Sound: Off'}</span>
+          </button>
+          <button type="button" class="btn btn--secondary btn--sm" id="acct-theme-btn">
+            ${state.theme === 'dark' ? renderIcon('sun') : renderIcon('moon')}
+            <span>${state.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+          </button>
+        </div>
+
+        <button type="button" class="btn btn--danger btn--full" id="acct-logout-btn">
+          ${renderIcon('logout')} Log Out
+        </button>
+      </div>
+    `,
+    'account'
+  );
+
+  document.getElementById('account-profile-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('acct-name').value.trim();
+    const email = document.getElementById('acct-email').value.trim();
+    if (!name) return;
+    updateUserProfile({ name, email });
+    syncAccountButtons();
+    sound.play('success');
+    closeModal();
+    showToast(`Profile saved as ${name}!`, 'success');
+  });
+
+  document.getElementById('acct-sound-btn').addEventListener('click', () => {
+    const enabled = toggleSound();
+    sound.setEnabled(enabled);
+    syncSoundButtons();
+    if (enabled) sound.play('toggleOn', { force: true });
+    openAccountModal();
+  });
+
+  document.getElementById('acct-theme-btn').addEventListener('click', () => {
+    const next = toggleTheme();
+    sound.play(next === 'dark' ? 'toggleOff' : 'toggleOn');
+    syncThemeButtons();
+    if (mapInstance.isInitialized()) mapInstance.setTheme(state.theme);
+    openAccountModal();
+  });
+
+  document.getElementById('acct-logout-btn').addEventListener('click', () => {
+    sound.play('back');
+    signOutUser();
+    goToLoginPage();
+  });
+}
+
+function openScheduleMenuModal() {
+  const gaps = getAllGaps();
+  const userLabel = state.user
+    ? state.user.isGuest
+      ? 'Guest session'
+      : `Signed in as ${state.user.name}`
+    : 'Not signed in';
+
+  openModal(
+    `
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">Schedule &amp; Account</h2>
         <button type="button" class="icon-btn icon-btn--ghost" data-close-modal aria-label="Close">${renderIcon('x')}</button>
       </div>
       <div class="modal-body">
         <p style="font-size:0.88rem;font-weight:700;color:var(--text-secondary);">
-          ${state.scheduleBlocks.length ? `${state.scheduleBlocks.length} classes and ${gaps.length} vacant gaps saved.` : 'No schedule loaded yet — upload a screenshot or try the sample schedule!'}
+          <strong>${esc(userLabel)}</strong> · ${state.scheduleBlocks.length ? `${state.scheduleBlocks.length} classes &amp; ${gaps.length} gaps saved.` : 'No schedule loaded yet.'}
         </p>
         <button type="button" class="btn btn--primary btn--full" id="menu-edit-schedule">
           ${renderIcon('edit')} ${state.scheduleBlocks.length ? 'Edit Schedule & Gaps' : 'Add Schedule'}
@@ -2016,7 +2110,10 @@ function openScheduleMenuModal() {
           ${renderIcon('replay')} Replay Tambi scan
         </button>
         <button type="button" class="btn btn--secondary btn--full" id="menu-restart-onboarding">
-          ${renderIcon('school')} Revisit Onboarding (Steps 1–4)
+          ${renderIcon('school')} Revisit Setup (Steps 1–3)
+        </button>
+        <button type="button" class="btn btn--ghost btn--full" id="menu-sign-out" style="color:var(--badge-coral-text);">
+          ${renderIcon('logout')} Switch Account / Sign Out
         </button>
       </div>
     `,
@@ -2026,7 +2123,7 @@ function openScheduleMenuModal() {
   document.getElementById('menu-edit-schedule').addEventListener('click', () => {
     closeModal();
     state.onboardingComplete = false;
-    state.onboardingStep = 4;
+    state.onboardingStep = 3;
     state.scheduleSubView = state.scheduleBlocks.length ? 'confirm' : 'upload';
     persistState();
     renderApp();
@@ -2035,7 +2132,7 @@ function openScheduleMenuModal() {
   document.getElementById('menu-replay-scan').addEventListener('click', () => {
     closeModal();
     state.onboardingComplete = false;
-    state.onboardingStep = 4;
+    state.onboardingStep = 3;
     persistState();
     renderApp();
     beginTambiScan(lastScanFile);
@@ -2044,6 +2141,12 @@ function openScheduleMenuModal() {
   document.getElementById('menu-restart-onboarding').addEventListener('click', () => {
     closeModal();
     goToOnboardingStep(1);
+  });
+
+  document.getElementById('menu-sign-out').addEventListener('click', () => {
+    sound.play('back');
+    signOutUser();
+    goToLoginPage();
   });
 }
 
@@ -2120,6 +2223,7 @@ function openAddSpotStep2Modal() {
         <button type="button" class="icon-btn icon-btn--ghost" data-close-modal aria-label="Close">${renderIcon('x')}</button>
       </div>
       <form id="add-spot-form" class="modal-body">
+        <div class="spot-added-by" style="font-size:0.84rem;">${renderIcon('user')}<span>Added by: <strong>${esc(state.user?.name || 'Student')}</strong></span></div>
         <div class="field">
           <label class="field-label" for="as-name">Tambayan Name</label>
           <input id="as-name" class="input" type="text" required placeholder="e.g. Kuya Jay's Iced Coffee">
@@ -2217,6 +2321,7 @@ function openAddSpotStep2Modal() {
       description,
       tags,
       userAdded: true,
+      addedBy: state.user?.name || 'Student',
     });
 
     state.pinDropMode = false;
@@ -2275,6 +2380,12 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (e.target.closest('[data-action="open-account"]')) {
+    sound.play('open');
+    openAccountModal();
+    return;
+  }
+
   if (e.target.closest('[data-close-modal]') || e.target.id === 'modal-backdrop') {
     sound.play('close');
     closeModal();
@@ -2282,9 +2393,11 @@ document.addEventListener('click', (e) => {
 });
 
 obBackBtn.addEventListener('click', () => {
+  sound.play('back');
   if (state.onboardingStep > 1) {
-    sound.play('back');
     goToOnboardingStep(state.onboardingStep - 1);
+  } else {
+    goToLoginPage();
   }
 });
 
@@ -2394,7 +2507,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (!state.onboardingComplete && state.onboardingStep === 2 && state.schoolSearch) {
+  if (!state.onboardingComplete && state.onboardingStep === 1 && state.schoolSearch) {
     state.schoolSearch = '';
     const input = onboardingContent.querySelector('#school-search-input');
     if (input) input.value = '';
@@ -2405,4 +2518,8 @@ document.addEventListener('keydown', (e) => {
 /* ---------------- Boot ---------------- */
 document.documentElement.setAttribute('data-theme', state.theme);
 sound.setEnabled(state.soundEnabled);
-renderApp();
+if (!state.user && !state.onboardingComplete) {
+  window.location.replace(`login.html${window.location.search}`);
+} else {
+  renderApp();
+}

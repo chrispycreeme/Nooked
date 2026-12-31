@@ -51,6 +51,35 @@
   flex-shrink: 0;
 }
 
+/* Keep 360px–390px mobile headers crisp with zero horizontal overflow */
+@media (max-width: 430px) {
+  .map-header {
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+  }
+  .mh-left {
+    gap: 5px;
+  }
+  .mh-right {
+    gap: 4px;
+  }
+  .brand-wordmark--sm {
+    font-size: 1.18rem;
+  }
+  .header-pill--school {
+    padding: 4px 8px;
+    max-width: 96px;
+    font-size: 0.78rem;
+  }
+  .mh-right .icon-btn,
+  .mh-add-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+  }
+}
+
 .mh-row--controls {
   display: flex;
   align-items: center;
@@ -656,6 +685,27 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.42;
+}
+
+.spot-added-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.spot-added-by svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--text-accent);
+}
+
+.spot-added-by strong {
+  color: var(--text-secondary);
+  font-weight: 800;
 }
 
 .spot-meta-row {
