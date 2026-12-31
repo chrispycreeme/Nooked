@@ -22,10 +22,14 @@
   --amber-lip: #e5a900;
   --amber-soft: rgba(255, 200, 0, 0.2);
 
-  --coral-500: #ff4b4b;
-  --coral-400: #ff6969;
-  --coral-lip: #d43636;
-  --coral-soft: rgba(255, 75, 75, 0.14);
+  /* Deeper coral for WCAG AA contrast with white text on danger buttons */
+  --coral-500: #dc2626;
+  --coral-400: #ef4444;
+  --coral-lip: #b91c1c;
+  --coral-soft: rgba(220, 38, 38, 0.13);
+
+  /* High-contrast dark navy ink on bright blue/emerald buttons (WCAG AAA) */
+  --btn-ink: #0d2538;
 
   /* Extra flat category hues */
   --purple-500: #a560e8;
@@ -78,23 +82,27 @@ html[data-theme="light"] {
   --surface: #ffffff;
   --surface-elevated: #ffffff;
   --surface-hover: #f7fbff;
-  --surface-glass: rgba(255, 255, 255, 0.9);
+  --surface-glass: rgba(255, 255, 255, 0.92);
   --surface-glass-border: rgba(196, 213, 227, 0.85);
   --border: #dce6ee;
   --border-strong: #c4d5e3;
   --text: #142636;
   --text-secondary: #41586c;
   --text-muted: #556c80;
-  --text-accent: #127bb0;
+  --text-accent: #1074a8;
   --navy: #0e3350;
   --campus-pill-bg: #0e3350;
   --campus-pill-text: #ffffff;
   --badge-amber-text: #724c00;
   --badge-green-text: #2a6a00;
-  --badge-coral-text: #b01e1e;
+  --badge-coral-text: #a61b1b;
   --backdrop: rgba(16, 32, 46, 0.52);
 
-  /* Mapbox container & marker tokens (Light) */
+  /* Illustration stroke/hub tokens (Light) */
+  --art-ink: #142636;
+  --art-hub: #dce6ee;
+
+  /* Map container & marker tokens (Light) */
   --map-bg: #e7f0f6;
   --pin-ring: #ffffff;
 }
@@ -107,7 +115,7 @@ html[data-theme="dark"] {
   --surface: #1b2834;
   --surface-elevated: #213140;
   --surface-hover: #243647;
-  --surface-glass: rgba(27, 40, 52, 0.88);
+  --surface-glass: rgba(27, 40, 52, 0.9);
   --surface-glass-border: rgba(57, 83, 106, 0.85);
   --border: #2a3e50;
   --border-strong: #39536a;
@@ -120,12 +128,16 @@ html[data-theme="dark"] {
   --campus-pill-text: #ffffff;
   --badge-amber-text: #ffd952;
   --badge-green-text: #7ee32b;
-  --badge-coral-text: #ff7c7c;
+  --badge-coral-text: #ff8a8a;
   --backdrop: rgba(7, 13, 19, 0.72);
   --shadow-soft: 0 8px 24px rgba(4, 10, 16, 0.36);
   --shadow-float: 0 12px 32px rgba(4, 10, 16, 0.5);
 
-  /* Mapbox container & marker tokens (Dark) */
+  /* Illustration stroke/hub tokens (Dark — crisp bike wheels & frames!) */
+  --art-ink: #e2eef8;
+  --art-hub: #2a3e50;
+
+  /* Map container & marker tokens (Dark) */
   --map-bg: #111c26;
   --pin-ring: #1b2834;
 }

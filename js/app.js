@@ -41,9 +41,14 @@ import {
   setMapboxToken,
   spotsRepo,
   state,
+  toggleSound,
   toggleTheme,
 } from './state.js';
 import { TambayMap, checkDuplicateProximity } from './map.js';
+import { sound } from './sound.js';
+
+/* ---------------- Dev Mode Detection ---------------- */
+const IS_DEV = new URLSearchParams(window.location.search).get('dev') === '1';
 
 /* ---------------- Utilities ---------------- */
 
@@ -78,7 +83,7 @@ function showToast(message, variant = 'default', durationMs = 3000) {
 /* ---------------- Confetti Burst ---------------- */
 
 let confettiRaf = null;
-function launchConfetti() {
+function launchConfetti(anchorEl = null) {
   if (prefersReducedMotion()) return;
   const canvas = document.getElementById('confetti-canvas');
   if (!canvas) return;
@@ -90,16 +95,22 @@ function launchConfetti() {
   canvas.height = window.innerHeight * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const colors = ['#1CB0F6', '#58CC02', '#FFC800', '#FF4B4B', '#A560E8', '#39BEFF'];
-  const pieces = Array.from({ length: 84 }, (_, i) => ({
-    x: window.innerWidth * (0.25 + Math.random() * 0.5),
-    y: window.innerHeight * 0.22 + (Math.random() - 0.5) * 40,
-    vx: (Math.random() - 0.5) * 11,
-    vy: -6 - Math.random() * 9,
-    size: 6 + Math.random() * 6,
+  // Localize brief burst around the success banner / anchor element so it never covers the schedule
+  const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
+  const originX = rect ? rect.left + rect.width * 0.5 : window.innerWidth * 0.5;
+  const originY = rect ? rect.top + rect.height * 0.5 : window.innerHeight * 0.25;
+  const count = rect ? 36 : 52;
+
+  const colors = ['#1CB0F6', '#58CC02', '#FFC800', '#EF4444', '#A560E8', '#39BEFF'];
+  const pieces = Array.from({ length: count }, (_, i) => ({
+    x: originX + (Math.random() - 0.5) * (rect ? Math.min(220, rect.width * 0.65) : 160),
+    y: originY + (Math.random() - 0.5) * 18,
+    vx: (Math.random() - 0.5) * 8.5,
+    vy: -4.2 - Math.random() * 5.2,
+    size: 5 + Math.random() * 5,
     color: colors[i % colors.length],
     rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.28,
+    vrot: (Math.random() - 0.5) * 0.24,
     alpha: 1,
   }));
 
@@ -112,12 +123,12 @@ function launchConfetti() {
 
     let alive = 0;
     for (const p of pieces) {
-      p.vy += 0.28;
+      p.vy += 0.26;
       p.x += p.vx;
       p.y += p.vy;
       p.rot += p.vrot;
-      if (elapsed > 1400) p.alpha = Math.max(0, 1 - (elapsed - 1400) / 900);
-      if (p.alpha > 0.02 && p.y < window.innerHeight + 40) alive++;
+      if (elapsed > 520) p.alpha = Math.max(0, 1 - (elapsed - 520) / 480);
+      if (p.alpha > 0.02 && elapsed < 1050) alive++;
 
       ctx.save();
       ctx.globalAlpha = p.alpha;
@@ -148,6 +159,20 @@ function syncThemeButtons() {
 
   document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
     btn.innerHTML = icon;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+  });
+}
+
+function syncSoundButtons() {
+  const enabled = Boolean(state.soundEnabled);
+  const icon = enabled ? renderIcon('volumeOn') : renderIcon('volumeOff');
+  const label = enabled ? 'Mute sound effects' : 'Unmute sound effects';
+
+  document.querySelectorAll('[data-action="toggle-sound"]').forEach((btn) => {
+    btn.innerHTML = icon;
+    btn.classList.toggle('is-muted', !enabled);
+    btn.setAttribute('aria-pressed', String(enabled));
     btn.setAttribute('aria-label', label);
     btn.setAttribute('title', label);
   });
@@ -215,11 +240,13 @@ const mapboxTokenOverlay = document.getElementById('mapbox-token-overlay');
 let scanTimer = null;
 let lastScanFile = null;
 let routeFetchSeq = 0;
+let lastDupWarnState = false;
 
 /* ---------------- Mapbox Map Instance ---------------- */
 
 const mapInstance = new TambayMap(document.getElementById('map-viewport'), {
   onSelectSpot: (spotId) => {
+    sound.play('select');
     state.selectedSpotId = spotId;
     state.detailOpen = true;
     renderMapWorkspace();
@@ -230,53 +257,20 @@ const mapInstance = new TambayMap(document.getElementById('map-viewport'), {
   onPinMove: (pt) => {
     state.draftPin = pt;
     mapInstance.updateDraftPin(pt);
+    sound.play('drop');
     renderPinDropBanner();
   },
   onAuthError: (msg) => {
-    state.mapboxAuthError = msg;
-    mapInstance.destroy();
-    renderMapboxTokenOverlay();
-    showToast(msg, 'danger', 4500);
+    showToast(msg, 'warn', 4000);
   },
 });
 
 function renderMapboxTokenOverlay() {
+  // Never block students with a developer token screen.
+  // Dev token configuration lives behind the ?dev=1 gear/key button.
   if (!mapboxTokenOverlay) return;
-  const token = getMapboxToken();
-  if (token && !state.mapboxAuthError) {
-    mapboxTokenOverlay.classList.add('hidden');
-    mapboxTokenOverlay.innerHTML = '';
-    return;
-  }
-
-  mapboxTokenOverlay.classList.remove('hidden');
-  mapboxTokenOverlay.innerHTML = `
-    <div class="mapbox-token-card">
-      <div style="width:94px;height:86px;margin:0 auto;">${renderTambi('search')}</div>
-      <h3>Connect your Mapbox token</h3>
-      <p><strong>tambay.</strong> uses real Mapbox streets and Directions API routes. Paste a free public Mapbox token (<code>pk.…</code>) to load the map — saved locally in your browser.</p>
-      ${state.mapboxAuthError ? `<div class="mapbox-token-error">${esc(state.mapboxAuthError)}</div>` : ''}
-      <form id="mapbox-token-form" class="mapbox-token-form">
-        <div class="field">
-          <label class="field-label" for="mb-token-input">Mapbox Public Access Token</label>
-          <input id="mb-token-input" class="input" type="password" autocomplete="off" placeholder="pk.eyJ1Ijo..." value="${esc(token)}" required>
-        </div>
-        <button type="submit" class="btn btn--primary btn--full">Load Mapbox Map</button>
-      </form>
-      <p class="mapbox-token-hint">
-        Get a free token at <a href="https://account.mapbox.com/access-tokens/" target="_blank" rel="noopener noreferrer">account.mapbox.com</a>. Never commit real keys to git.
-      </p>
-    </div>
-  `;
-
-  mapboxTokenOverlay.querySelector('#mapbox-token-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const val = mapboxTokenOverlay.querySelector('#mb-token-input').value.trim();
-    if (!val) return;
-    setMapboxToken(val);
-    showToast('Mapbox token saved! Loading map…', 'success');
-    renderMapWorkspace();
-  });
+  mapboxTokenOverlay.classList.add('hidden');
+  mapboxTokenOverlay.innerHTML = '';
 }
 
 function openMapboxTokenModal() {
@@ -317,6 +311,7 @@ function openMapboxTokenModal() {
     const next = document.getElementById('mb-settings-input').value.trim();
     setMapboxToken(next);
     if (!next) mapInstance.destroy();
+    if (next) sound.play('success');
     closeModal();
     renderMapWorkspace();
     showToast(next ? 'Mapbox token updated!' : 'Mapbox token cleared.', next ? 'success' : 'default');
@@ -332,14 +327,11 @@ function scheduleMapResize() {
 
 function renderApp() {
   syncThemeButtons();
+  syncSoundButtons();
   if (state.onboardingComplete) {
     onboardingView.classList.add('hidden');
     mapView.classList.remove('hidden');
     ensureValidSelectedGap();
-    // On mobile, collapse the sheet initially if Mapbox token isn't connected yet
-    if (window.innerWidth < 900 && !getMapboxToken()) {
-      state.drawerCollapsed = true;
-    }
     renderMapWorkspace();
   } else {
     mapView.classList.add('hidden');
@@ -379,10 +371,30 @@ function finishOnboarding({ skipSchedule = false } = {}) {
 
 function renderOnboarding() {
   const step = state.onboardingStep;
-  const pct = (step / 4) * 100;
-  obProgressFill.style.width = `${pct}%`;
-  obProgressBar.setAttribute('aria-valuenow', String(step));
-  obStepLabel.textContent = `${step} / 4`;
+  const progressWrap = document.getElementById('ob-progress-wrap');
+
+  // Count Welcome/Login separately; show 1/3 -> 2/3 -> 3/3 (filled only after confirmation!)
+  if (step === 1) {
+    progressWrap.classList.add('is-invisible');
+    obProgressFill.style.width = '0%';
+    obProgressBar.setAttribute('aria-valuenow', '0');
+  } else {
+    progressWrap.classList.remove('is-invisible');
+    const pct =
+      step === 2
+        ? 33
+        : step === 3
+          ? 66
+          : state.scheduleSubView === 'scanning'
+            ? 88
+            : state.scheduleSubView === 'confirm'
+              ? 96
+              : 78;
+    obProgressFill.style.width = `${pct}%`;
+    obProgressBar.setAttribute('aria-valuenow', String(pct));
+    obStepLabel.textContent = `${step - 1} / 3`;
+  }
+
   obBackBtn.innerHTML = renderIcon('back');
   obBackBtn.classList.toggle('is-invisible', step === 1);
 
@@ -427,6 +439,7 @@ function renderLoginStep() {
 
   onboardingContent.querySelector('#login-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    sound.play('press');
     const name = onboardingContent.querySelector('#login-name').value.trim() || 'Student';
     const email = onboardingContent.querySelector('#login-email').value.trim();
     state.user = { name, email, isGuest: false };
@@ -435,6 +448,7 @@ function renderLoginStep() {
   });
 
   onboardingContent.querySelector('#guest-btn').addEventListener('click', () => {
+    sound.play('press');
     state.user = { name: 'Guest Student', email: '', isGuest: true };
     persistState();
     goToOnboardingStep(2);
@@ -520,6 +534,7 @@ function renderSchoolResultsArea() {
 
     grid.querySelectorAll('[data-campus-id]').forEach((card) => {
       card.addEventListener('click', () => {
+        sound.play('select');
         state.selectedCampusId = card.getAttribute('data-campus-id');
         state.selectedSpotId = null;
         persistState();
@@ -530,6 +545,12 @@ function renderSchoolResultsArea() {
 
   if (continueBtn) {
     continueBtn.disabled = !state.selectedCampusId;
+  }
+
+  const selMeta = onboardingContent.querySelector('#selected-school-meta');
+  if (selMeta) {
+    const picked = getSelectedCampus();
+    selMeta.innerHTML = picked ? `Selected: <strong>${esc(picked.name)}</strong>` : 'No campus selected';
   }
 }
 
@@ -546,6 +567,7 @@ function renderSchoolStepRegionChips() {
 
   wrap.querySelectorAll('[data-region]').forEach((chip) => {
     chip.addEventListener('click', () => {
+      sound.play('press');
       state.schoolRegion = chip.getAttribute('data-region');
       renderSchoolStepRegionChips();
       renderSchoolResultsArea();
@@ -567,7 +589,7 @@ function renderSchoolStep() {
           type="search"
           id="school-search-input"
           class="input"
-          placeholder="Search school, acronym, city, or region..."
+          placeholder="School or city"
           value="${esc(state.schoolSearch)}"
           aria-label="Search Philippine campuses"
         >
@@ -594,7 +616,7 @@ function renderSchoolStep() {
     <div id="school-empty-wrap" class="hidden"></div>
 
     <div class="ob-footer-bar">
-      <button type="button" class="btn btn--ghost" id="school-back-footer">Back</button>
+      <span class="ob-footer-meta" id="selected-school-meta"></span>
       <button type="button" class="btn btn--primary btn--lg" id="school-continue-btn">Continue</button>
     </div>
   `;
@@ -612,9 +634,12 @@ function renderSchoolStep() {
     searchInput.focus();
   });
 
-  onboardingContent.querySelector('#inline-add-school-btn').addEventListener('click', openCustomSchoolModal);
-  onboardingContent.querySelector('#school-back-footer').addEventListener('click', () => goToOnboardingStep(1));
+  onboardingContent.querySelector('#inline-add-school-btn').addEventListener('click', () => {
+    sound.play('open');
+    openCustomSchoolModal();
+  });
   onboardingContent.querySelector('#school-continue-btn').addEventListener('click', () => {
+    sound.play('press');
     persistState();
     goToOnboardingStep(3);
   });
@@ -659,6 +684,7 @@ function openCustomSchoolModal() {
     const school = addCustomSchool({ name, city });
     state.schoolSearch = '';
     state.schoolRegion = 'All';
+    sound.play('success');
     closeModal();
     showToast(`Added ${school.name}!`, 'success');
     if (state.onboardingComplete) {
@@ -688,30 +714,37 @@ function renderTransportStep() {
             aria-pressed="${selected}"
           >
             <div class="transport-art">${renderTransportArt(m.id)}</div>
-            <div class="transport-name">${esc(m.name)}</div>
-            <div class="transport-meta">${esc(m.speedLabel)}</div>
-            <span class="est-tag ${m.estimated ? '' : 'est-tag--exact'}">${esc(m.waitNote)}</span>
+            <div class="transport-info">
+              <div class="transport-name">${esc(m.name)}</div>
+              <div class="transport-meta-line">
+                <span class="transport-meta">${esc(m.speedLabel)}</span>
+                <span class="est-tag ${m.estimated ? '' : 'est-tag--exact'}">${esc(m.waitNote)}</span>
+              </div>
+            </div>
+            <span class="selected-check" aria-hidden="true">${renderIcon('check')}</span>
           </button>
         `;
       }).join('')}
     </div>
 
-    <div class="ob-footer-bar">
-      <button type="button" class="btn btn--ghost" id="tr-back-btn">Back</button>
+    <div class="ob-footer-bar ob-footer-bar--end">
       <button type="button" class="btn btn--primary btn--lg" id="tr-continue-btn">Continue</button>
     </div>
   `;
 
   onboardingContent.querySelectorAll('[data-mode-id]').forEach((card) => {
     card.addEventListener('click', () => {
+      sound.play('select');
       state.transportModeId = card.getAttribute('data-mode-id');
       persistState();
       renderTransportStep();
     });
   });
 
-  onboardingContent.querySelector('#tr-back-btn').addEventListener('click', () => goToOnboardingStep(2));
-  onboardingContent.querySelector('#tr-continue-btn').addEventListener('click', () => goToOnboardingStep(4));
+  onboardingContent.querySelector('#tr-continue-btn').addEventListener('click', () => {
+    sound.play('press');
+    goToOnboardingStep(4);
+  });
 }
 
 /* -------- Step 4: Add Schedule + Animated Tambi Analyzer -------- */
@@ -752,7 +785,7 @@ function renderScheduleUploadView() {
 
       <div class="privacy-note">
         ${renderIcon('shield')}
-        <span>Crop out your student ID and full name before uploading. In this demo, extraction runs locally via a simulated <code>nemotron-3-omni</code> stub.</span>
+        <span>Crop out your student ID and full name before uploading. Demo: we'll show a sample reading of your schedule.</span>
       </div>
 
       <div class="upload-actions">
@@ -765,10 +798,7 @@ function renderScheduleUploadView() {
       </div>
     </div>
 
-    <div class="ob-footer-bar">
-      <button type="button" class="btn btn--ghost" id="sch-back-btn">Back</button>
-      ${state.scheduleBlocks.length > 0 ? `<button type="button" class="btn btn--secondary" id="view-saved-sch-btn">View saved schedule (${state.scheduleBlocks.length} classes)</button>` : '<span></span>'}
-    </div>
+    ${state.scheduleBlocks.length > 0 ? `<div class="ob-footer-bar ob-footer-bar--end"><button type="button" class="btn btn--secondary" id="view-saved-sch-btn">View saved schedule (${state.scheduleBlocks.length} classes)</button></div>` : ''}
   `;
 
   const dropzone = onboardingContent.querySelector('#schedule-dropzone');
@@ -804,7 +834,6 @@ function renderScheduleUploadView() {
 
   onboardingContent.querySelector('#use-sample-btn').addEventListener('click', () => beginTambiScan(null));
   onboardingContent.querySelector('#skip-schedule-btn').addEventListener('click', () => finishOnboarding({ skipSchedule: true }));
-  onboardingContent.querySelector('#sch-back-btn').addEventListener('click', () => goToOnboardingStep(3));
   onboardingContent.querySelector('#view-saved-sch-btn')?.addEventListener('click', () => {
     state.scheduleSubView = 'confirm';
     renderScheduleStep();
@@ -829,7 +858,7 @@ function renderScanStage(incomingBlocks = null) {
   onboardingContent.innerHTML = `
     <div class="ob-step-head">
       <h1 class="ob-title">Tambi is reading your schedule</h1>
-      <p class="ob-subtitle">Simulated <code>nemotron-3-omni</code> extraction — spotting your classes &amp; vacant breaks.</p>
+      <p class="ob-subtitle">Spotting your classes and vacant breaks between them.</p>
     </div>
 
     <div class="scan-stage">
@@ -892,6 +921,7 @@ function renderScanStage(incomingBlocks = null) {
       pill.className = 'extracted-pill';
       pill.innerHTML = `<span class="extracted-pill-day">${esc(b.day)}</span> ${esc(formatTime12h(b.startTime))} · ${esc(b.subject.split('—')[0].trim())}`;
       feedEl.appendChild(pill);
+      sound.play('scanTick');
       poppedCount++;
     }
 
@@ -901,7 +931,7 @@ function renderScanStage(incomingBlocks = null) {
       tambiWrap.innerHTML = renderTambi('celebrate');
       speechEl.textContent = `Done! Found ${blocks.length} classes & ${computeGaps(blocks).length} gaps!`;
       statusEl.textContent = 'Ready to review';
-      launchConfetti();
+      sound.play('celebrate');
 
       state.scheduleBlocks = blocks;
       const gaps = computeGaps(blocks);
@@ -912,8 +942,11 @@ function renderScanStage(incomingBlocks = null) {
         if (!state.onboardingComplete && state.onboardingStep === 4 && state.scheduleSubView === 'scanning') {
           state.scheduleSubView = 'confirm';
           renderScheduleConfirmView();
+          // Brief localized burst centered on the success banner so it never obscures the timeline
+          const banner = onboardingContent.querySelector('.confirm-banner');
+          launchConfetti(banner);
         }
-      }, prefersReducedMotion() ? 250 : 850);
+      }, prefersReducedMotion() ? 250 : 650);
     }
   }, 55);
 }
@@ -1018,11 +1051,11 @@ function renderScheduleConfirmView() {
     : '';
 
   const previewHtml =
-    state.schedulePreviewMode === 'json'
+    IS_DEV && state.schedulePreviewMode === 'json'
       ? `
         <div class="json-viewer">
           <div class="json-viewer-head">
-            <span>nemotron-3-omni schema preview</span>
+            <span>Schedule JSON (dev)</span>
             <button type="button" class="btn btn--secondary btn--sm" id="copy-json-btn">Copy JSON</button>
           </div>
           <pre class="json-pre">${esc(formatScheduleAsNemotronJSON(sorted))}</pre>
@@ -1030,10 +1063,14 @@ function renderScheduleConfirmView() {
       `
       : timelineHtml || `<div class="empty-state"><p>No classes yet. Tap <strong>+ Add class</strong> to build your schedule.</p></div>`;
 
+  // Update progress bar to 96% during review (100% only on finish)
+  obProgressFill.style.width = '96%';
+  obProgressBar.setAttribute('aria-valuenow', '96');
+
   onboardingContent.innerHTML = `
     <div class="ob-step-head">
       <h1 class="ob-title">Double-check your schedule</h1>
-      <p class="ob-subtitle">Fix any misread times (like 1:00 vs 7:00) — gaps update instantaneously.</p>
+      <p class="ob-subtitle">Fix any misread times (like 1:00 vs 7:00) — gaps update right away.</p>
     </div>
 
     <div class="confirm-banner">
@@ -1045,45 +1082,55 @@ function renderScheduleConfirmView() {
     </div>
 
     <div class="confirm-toolbar">
-      <div class="segmented" role="tablist" aria-label="Schedule preview mode">
-        <button type="button" class="segmented-btn ${state.schedulePreviewMode === 'timeline' ? 'is-active' : ''}" data-preview-mode="timeline">Visual Timeline</button>
-        <button type="button" class="segmented-btn ${state.schedulePreviewMode === 'json' ? 'is-active' : ''}" data-preview-mode="json">Structured JSON</button>
-      </div>
+      ${
+        IS_DEV
+          ? `<div class="segmented" role="tablist" aria-label="Schedule preview mode">
+               <button type="button" class="segmented-btn ${state.schedulePreviewMode === 'timeline' ? 'is-active' : ''}" data-preview-mode="timeline">Visual Timeline</button>
+               <button type="button" class="segmented-btn ${state.schedulePreviewMode === 'json' ? 'is-active' : ''}" data-preview-mode="json">JSON (dev)</button>
+             </div>`
+          : `<button type="button" class="btn btn--ghost btn--sm" id="sch-confirm-back">${renderIcon('upload')} Upload different</button>`
+      }
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn--secondary btn--sm" id="add-class-btn">${renderIcon('plus')} Add class</button>
-        <button type="button" class="btn btn--secondary btn--sm" id="replay-scan-btn">${renderIcon('replay')} Replay Tambi scan</button>
+        <button type="button" class="btn btn--secondary btn--sm" id="replay-scan-btn">${renderIcon('replay')} Replay scan</button>
       </div>
     </div>
 
     ${editorHtml}
     ${previewHtml}
 
-    <div class="ob-footer-bar">
-      <button type="button" class="btn btn--ghost" id="sch-confirm-back">Upload different image</button>
+    <div class="ob-footer-bar ob-footer-bar--end">
+      ${IS_DEV ? `<button type="button" class="btn btn--ghost" id="sch-confirm-back">Upload different</button>` : `<span class="ob-footer-meta"><strong>${gaps.length} gaps</strong> ready to map</span>`}
       <button type="button" class="btn btn--success btn--lg" id="explore-btn">Explore my Tambayans</button>
     </div>
   `;
 
   onboardingContent.querySelectorAll('[data-preview-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      sound.play('press');
       state.schedulePreviewMode = btn.getAttribute('data-preview-mode');
       renderScheduleConfirmView();
     });
   });
 
   onboardingContent.querySelector('#add-class-btn').addEventListener('click', () => {
+    sound.play('open');
     state.editingBlockId = 'NEW';
     renderScheduleConfirmView();
   });
 
   onboardingContent.querySelector('#replay-scan-btn').addEventListener('click', () => {
+    sound.play('press');
     beginTambiScan(lastScanFile);
   });
 
   onboardingContent.querySelector('#copy-json-btn')?.addEventListener('click', () => {
     navigator.clipboard?.writeText(formatScheduleAsNemotronJSON(sorted)).then(
-      () => showToast('JSON copied to clipboard!', 'success'),
+      () => {
+        sound.play('success');
+        showToast('JSON copied to clipboard!', 'success');
+      },
       () => showToast('Copy not supported in this browser.', 'warn')
     );
   });
@@ -1097,6 +1144,7 @@ function renderScheduleConfirmView() {
 
   onboardingContent.querySelectorAll('[data-delete-block]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      sound.play('delete');
       const id = btn.getAttribute('data-delete-block');
       state.scheduleBlocks = state.scheduleBlocks.filter((b) => b.id !== id);
       if (state.editingBlockId === id) state.editingBlockId = null;
@@ -1150,17 +1198,22 @@ function renderScheduleConfirmView() {
       state.selectedGapId = gaps[0].id;
     }
     persistState();
+    sound.play('success');
     renderScheduleConfirmView();
     showToast('Schedule updated!', 'success');
   });
 
   onboardingContent.querySelector('#sch-confirm-back').addEventListener('click', () => {
+    sound.play('back');
     state.editingBlockId = null;
     state.scheduleSubView = 'upload';
     renderScheduleStep();
   });
 
-  onboardingContent.querySelector('#explore-btn').addEventListener('click', () => finishOnboarding());
+  onboardingContent.querySelector('#explore-btn').addEventListener('click', () => {
+    sound.play('success');
+    finishOnboarding();
+  });
 }
 
 /* ============================================================================
@@ -1212,26 +1265,27 @@ function renderMapWorkspace() {
   syncDrawerCollapsedUI(filtered.length);
   renderPinDropBanner();
 
-  if (token && !state.mapboxAuthError) {
-    mapInstance.init(token, state.theme, campus);
-    mapInstance.render({
-      campus,
-      evaluatedSpots: filtered,
-      selectedSpotId: state.selectedSpotId,
-      pinDropMode: state.pinDropMode,
-      draftPin: state.draftPin,
+  // Always initialize real interactive map (Mapbox when deploy token configured, otherwise MapLibre + Carto tiles)
+  const mapToken = IS_DEV ? getMapboxToken() : (window.TAMBAY_CONFIG?.mapboxToken || '');
+  mapInstance.init(mapToken, state.theme, campus);
+  mapInstance.render({
+    campus,
+    evaluatedSpots: filtered,
+    selectedSpotId: state.selectedSpotId,
+    pinDropMode: state.pinDropMode,
+    draftPin: state.draftPin,
+  });
+
+  // Async upgrade straight line to real street-following geometry (Mapbox Directions or free OSRM)
+  const selectedItem = filtered.find((x) => x.spot.id === state.selectedSpotId);
+  if (selectedItem && !state.pinDropMode) {
+    const seq = ++routeFetchSeq;
+    fetchMapboxRoute(campus.origin, selectedItem.spot, mode, mapToken).then((route) => {
+      if (seq !== routeFetchSeq || !route?.geometry) return;
+      if (state.selectedSpotId === selectedItem.spot.id && !state.pinDropMode) {
+        mapInstance.setRouteGeometry(route.geometry, selectedItem.evalResult.status);
+      }
     });
-    // Async upgrade straight line to real Mapbox Directions street geometry
-    const selectedItem = filtered.find((x) => x.spot.id === state.selectedSpotId);
-    if (selectedItem && !state.pinDropMode) {
-      const seq = ++routeFetchSeq;
-      fetchMapboxRoute(campus.origin, selectedItem.spot, mode, token).then((route) => {
-        if (seq !== routeFetchSeq || !route?.geometry) return;
-        if (state.selectedSpotId === selectedItem.spot.id && !state.pinDropMode) {
-          mapInstance.setRouteGeometry(route.geometry, selectedItem.evalResult.status);
-        }
-      });
-    }
   }
   renderMapboxTokenOverlay();
 
@@ -1239,6 +1293,7 @@ function renderMapWorkspace() {
   renderDetailSheet(filtered);
   renderSelectedPreviewBanner(filtered);
   syncThemeButtons();
+  syncSoundButtons();
 }
 
 function renderMapHeader(campus) {
@@ -1246,17 +1301,12 @@ function renderMapHeader(campus) {
   const mode = getSelectedTransportMode();
 
   const gapOptions = [
-    `<option value="ALL" ${state.selectedGapId === 'ALL' ? 'selected' : ''}>All day / Free browse</option>`,
+    `<option value="ALL" ${state.selectedGapId === 'ALL' ? 'selected' : ''}>All day · Free browse</option>`,
     ...gaps.map(
       (g) =>
         `<option value="${esc(g.id)}" ${state.selectedGapId === g.id ? 'selected' : ''}>${esc(g.label)}</option>`
     ),
   ].join('');
-
-  const modeOptions = TRANSPORT_MODES.map(
-    (m) =>
-      `<option value="${esc(m.id)}" ${mode.id === m.id ? 'selected' : ''}>${esc(m.shortName)}${m.estimated ? ' (est.)' : ''}</option>`
-  ).join('');
 
   const modeSegButtons = TRANSPORT_MODES.map(
     (m) =>
@@ -1276,13 +1326,14 @@ function renderMapHeader(campus) {
       </div>
 
       <div class="mh-right">
-        <button type="button" class="btn btn--primary btn--sm mh-add-btn" id="start-add-spot-btn">
+        <button type="button" class="btn btn--primary btn--sm mh-add-btn" id="start-add-spot-btn" aria-label="Add Tambayan">
           ${renderIcon('plus')}
           <span class="mh-add-btn-text">Add Tambayan</span>
         </button>
         <button type="button" class="icon-btn" id="open-schedule-menu-btn" aria-label="Schedule & onboarding menu" title="Edit or replay schedule">
           ${renderIcon('calendar')}
         </button>
+        <button type="button" class="icon-btn sound-toggle-btn" data-action="toggle-sound" aria-label="Toggle sound effects" aria-pressed="true"></button>
         <button type="button" class="icon-btn theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle theme"></button>
       </div>
     </div>
@@ -1295,12 +1346,10 @@ function renderMapHeader(campus) {
         </select>
       </div>
 
-      <div class="header-select-wrap mobile-mode-select" title="Switch transport mode">
+      <button type="button" class="mobile-transport-btn" id="mobile-transport-btn" aria-label="Transport mode: ${esc(mode.name)}">
         ${renderIcon('route')}
-        <select id="header-mode-select" class="header-select" aria-label="Select transport mode">
-          ${modeOptions}
-        </select>
-      </div>
+        <span>${esc(mode.shortName)}</span>
+      </button>
 
       <div class="desktop-mode-bar" role="group" aria-label="Transport mode">
         ${modeSegButtons}
@@ -1316,24 +1365,33 @@ function renderMapHeader(campus) {
     showToast(`Centered on ${campus.shortName}`);
   });
 
-  mapHeader.querySelector('#switch-school-btn').addEventListener('click', openSchoolSwitcherModal);
-  mapHeader.querySelector('#start-add-spot-btn').addEventListener('click', startPinDropMode);
-  mapHeader.querySelector('#open-schedule-menu-btn').addEventListener('click', openScheduleMenuModal);
-
-  mapHeader.querySelector('#header-gap-select').addEventListener('change', (e) => {
-    state.selectedGapId = e.target.value;
-    persistState();
-    renderMapWorkspace();
+  mapHeader.querySelector('#switch-school-btn').addEventListener('click', () => {
+    sound.play('open');
+    openSchoolSwitcherModal();
+  });
+  mapHeader.querySelector('#start-add-spot-btn').addEventListener('click', () => {
+    sound.play('open');
+    startPinDropMode();
+  });
+  mapHeader.querySelector('#open-schedule-menu-btn').addEventListener('click', () => {
+    sound.play('open');
+    openScheduleMenuModal();
+  });
+  mapHeader.querySelector('#mobile-transport-btn').addEventListener('click', () => {
+    sound.play('open');
+    openTransportPickerModal();
   });
 
-  mapHeader.querySelector('#header-mode-select').addEventListener('change', (e) => {
-    state.transportModeId = e.target.value;
+  mapHeader.querySelector('#header-gap-select').addEventListener('change', (e) => {
+    sound.play('select');
+    state.selectedGapId = e.target.value;
     persistState();
     renderMapWorkspace();
   });
 
   mapHeader.querySelectorAll('[data-mode-seg]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      sound.play('select');
       state.transportModeId = btn.getAttribute('data-mode-seg');
       persistState();
       renderMapWorkspace();
@@ -1342,6 +1400,8 @@ function renderMapHeader(campus) {
 }
 
 function renderDrawerFilters(communityCount) {
+  const extraCount = (state.userAddedOnly ? 1 : 0) + state.activeTags.length;
+
   const catChips = [
     `<button type="button" class="chip ${state.activeCategory === 'All' ? 'is-active' : ''}" data-cat="All">All</button>`,
     ...CATEGORIES.map(
@@ -1350,47 +1410,164 @@ function renderDrawerFilters(communityCount) {
     ),
   ].join('');
 
-  const communityChip = `
+  drawerFilters.innerHTML = `
     <button
       type="button"
-      class="chip chip--community ${state.userAddedOnly ? 'is-active' : ''}"
-      id="community-filter-chip"
-      aria-pressed="${state.userAddedOnly}"
+      class="filters-trigger-btn ${extraCount > 0 ? 'is-active' : ''}"
+      id="open-filters-modal-btn"
+      aria-label="More filters${extraCount > 0 ? `, ${extraCount} active` : ''}"
     >
-      ${renderIcon('sparkle')} User-Added <span class="chip-count">${communityCount}</span>
+      ${renderIcon('sliders')}
+      <span>Filters</span>
+      ${extraCount > 0 ? `<span class="chip-count">${extraCount}</span>` : ''}
     </button>
-  `;
-
-  const tagChips = ALL_TAGS.map((tag) => {
-    const active = state.activeTags.includes(tag);
-    return `<button type="button" class="chip chip--tag ${active ? 'is-active' : ''}" data-tag="${esc(tag)}" aria-pressed="${active}">${esc(tag)}</button>`;
-  }).join('');
-
-  drawerFilters.innerHTML = `
+    <span class="filters-divider" aria-hidden="true"></span>
     <div class="filter-row" role="group" aria-label="Category filters">${catChips}</div>
-    <div class="filter-row" role="group" aria-label="Community and amenity filters">${communityChip}${tagChips}</div>
   `;
+
+  drawerFilters.querySelector('#open-filters-modal-btn').addEventListener('click', () => {
+    sound.play('open');
+    openFiltersModal(communityCount);
+  });
 
   drawerFilters.querySelectorAll('[data-cat]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      sound.play('press');
       state.activeCategory = btn.getAttribute('data-cat');
       renderMapWorkspace();
     });
   });
+}
 
-  drawerFilters.querySelector('#community-filter-chip').addEventListener('click', () => {
+function openFiltersModal(communityCount) {
+  const evaluatedAll = getEvaluatedCampusSpots();
+  const filteredCount = getFilteredEvaluatedSpots(evaluatedAll).length;
+
+  openModal(
+    `
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">Filters</h2>
+        <button type="button" class="icon-btn icon-btn--ghost" data-close-modal aria-label="Close">${renderIcon('x')}</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <span class="field-label">Community</span>
+          <div>
+            <button
+              type="button"
+              class="chip chip--community ${state.userAddedOnly ? 'is-active' : ''}"
+              id="modal-community-toggle"
+              aria-pressed="${state.userAddedOnly}"
+            >
+              ${renderIcon('sparkle')} User-Added <span class="chip-count">${communityCount}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Amenities</span>
+          <div class="tag-toggle-grid">
+            ${ALL_TAGS.map((tag) => {
+              const active = state.activeTags.includes(tag);
+              return `<button type="button" class="chip chip--tag ${active ? 'is-active' : ''}" data-modal-tag="${esc(tag)}" aria-pressed="${active}">${esc(tag)}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn--secondary" id="modal-reset-filters-btn">Reset</button>
+          <button type="button" class="btn btn--primary" id="modal-apply-filters-btn">Show ${filteredCount} spot${filteredCount === 1 ? '' : 's'}</button>
+        </div>
+      </div>
+    `,
+    'filters'
+  );
+
+  const refreshBtnCount = () => {
+    const c = getFilteredEvaluatedSpots(getEvaluatedCampusSpots()).length;
+    const applyBtn = document.getElementById('modal-apply-filters-btn');
+    if (applyBtn) applyBtn.textContent = `Show ${c} spot${c === 1 ? '' : 's'}`;
+  };
+
+  document.getElementById('modal-community-toggle').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
     state.userAddedOnly = !state.userAddedOnly;
+    sound.play(state.userAddedOnly ? 'toggleOn' : 'toggleOff');
+    btn.classList.toggle('is-active', state.userAddedOnly);
+    btn.setAttribute('aria-pressed', String(state.userAddedOnly));
+    refreshBtnCount();
     renderMapWorkspace();
   });
 
-  drawerFilters.querySelectorAll('[data-tag]').forEach((btn) => {
+  document.querySelectorAll('[data-modal-tag]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const tag = btn.getAttribute('data-tag');
+      const tag = btn.getAttribute('data-modal-tag');
       if (state.activeTags.includes(tag)) {
         state.activeTags = state.activeTags.filter((t) => t !== tag);
+        btn.classList.remove('is-active');
+        btn.setAttribute('aria-pressed', 'false');
+        sound.play('toggleOff');
       } else {
         state.activeTags = [...state.activeTags, tag];
+        btn.classList.add('is-active');
+        btn.setAttribute('aria-pressed', 'true');
+        sound.play('toggleOn');
       }
+      refreshBtnCount();
+      renderMapWorkspace();
+    });
+  });
+
+  document.getElementById('modal-reset-filters-btn').addEventListener('click', () => {
+    state.userAddedOnly = false;
+    state.activeTags = [];
+    state.activeCategory = 'All';
+    sound.play('press');
+    closeModal();
+    renderMapWorkspace();
+  });
+
+  document.getElementById('modal-apply-filters-btn').addEventListener('click', () => {
+    sound.play('close');
+    closeModal();
+  });
+}
+
+function openTransportPickerModal() {
+  openModal(
+    `
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">Transport mode</h2>
+        <button type="button" class="icon-btn icon-btn--ghost" data-close-modal aria-label="Close">${renderIcon('x')}</button>
+      </div>
+      <div class="modal-body" style="gap:9px;">
+        ${TRANSPORT_MODES.map((m) => {
+          const selected = m.id === state.transportModeId;
+          return `
+            <button type="button" class="choice-card choice-card--transport ${selected ? 'is-selected' : ''}" data-pick-mode="${esc(m.id)}" aria-pressed="${selected}">
+              <div class="transport-art">${renderTransportArt(m.id)}</div>
+              <div class="transport-info">
+                <div class="transport-name">${esc(m.name)}</div>
+                <div class="transport-meta-line">
+                  <span class="transport-meta">${esc(m.speedLabel)}</span>
+                  <span class="est-tag ${m.estimated ? '' : 'est-tag--exact'}">${esc(m.waitNote)}</span>
+                </div>
+              </div>
+              <span class="selected-check" aria-hidden="true">${renderIcon('check')}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `,
+    'transport-picker'
+  );
+
+  document.querySelectorAll('[data-pick-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.transportModeId = btn.getAttribute('data-pick-mode');
+      persistState();
+      sound.play('select');
+      closeModal();
       renderMapWorkspace();
     });
   });
@@ -1491,6 +1668,7 @@ function renderSpotsList(filtered) {
   spotsListEl.querySelectorAll('[data-card-spot-id]').forEach((card) => {
     card.addEventListener('click', (e) => {
       if (e.target.closest('[data-upvote-id], [data-report-id]')) return;
+      sound.play('select');
       const id = card.getAttribute('data-card-spot-id');
       state.selectedSpotId = id;
       state.detailOpen = true;
@@ -1512,7 +1690,8 @@ function renderSpotsList(filtered) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = btn.getAttribute('data-upvote-id');
-      spotsRepo.toggleUpvote(id);
+      const nowUpvoted = spotsRepo.toggleUpvote(id);
+      sound.play(nowUpvoted ? 'upvote' : 'unvote');
       renderMapWorkspace();
       // Trigger tactile pop animation on the freshly rendered upvote button
       document.querySelectorAll(`[data-upvote-id="${id}"]`).forEach((el) => {
@@ -1526,6 +1705,7 @@ function renderSpotsList(filtered) {
   spotsListEl.querySelectorAll('[data-report-id]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      sound.play('open');
       openReportModal(btn.getAttribute('data-report-id'));
     });
   });
@@ -1543,7 +1723,8 @@ function syncDrawerCollapsedUI(count) {
 
 function renderRouteChip(filtered) {
   const item = filtered.find((x) => x.spot.id === state.selectedSpotId);
-  if (!item || state.pinDropMode) {
+  const hideOnDesktopDetail = state.detailOpen && window.innerWidth >= 900;
+  if (!item || state.pinDropMode || hideOnDesktopDetail) {
     mapRouteChip.classList.add('hidden');
     return;
   }
@@ -1586,37 +1767,23 @@ function renderDetailSheet(filtered) {
   const upvoteCount = spotsRepo.getUpvoteCount(spot);
   const isReported = spotsRepo.isReported(spot.id);
 
-  const breakdownHtml = gap
+  const decisionHtml = gap
     ? `
-      <div class="breakdown-card">
-        <div class="breakdown-head">
-          <span>Usable Time Breakdown</span>
-          <span class="status-badge status-badge--${esc(evalResult.status)}">${esc(evalResult.shortLabel)}</span>
+      <div class="decision-card decision-card--${esc(evalResult.status)}">
+        <div class="decision-headline">
+          ${
+            !evalResult.isOpen
+              ? `Closed during gap · Opens ${esc(formatTime12h(spot.openTime))}`
+              : evalResult.status === 'too-tight'
+                ? `Too tight · Trip takes ${evalResult.route.roundTripMin}m + ${state.bufferMin}m buffer`
+                : `Stay ${evalResult.usableMin} min · Leave by ${esc(evalResult.leaveByLabel)}`
+          }
         </div>
-        <div class="breakdown-row">
-          <span>Selected gap (${esc(gap.day)})</span>
-          <strong>${gap.durationMin} min</strong>
-        </div>
-        <div class="breakdown-row">
-          <span>Trip there (${esc(mode.shortName)}${mode.estimated ? ' est.' : ''})</span>
-          <span>−${evalResult.route.etaThere} min</span>
-        </div>
-        <div class="breakdown-row">
-          <span>Return to gate</span>
-          <span>−${evalResult.route.etaBack} min</span>
-        </div>
-        <div class="breakdown-row">
-          <span>Pack-up / gate buffer</span>
-          <span>−${state.bufferMin} min</span>
-        </div>
-        <div class="breakdown-total">
-          <span>Usable hangout stay</span>
-          <span style="color:${evalResult.status === 'doable' ? 'var(--badge-green-text)' : evalResult.status === 'tight' ? 'var(--badge-amber-text)' : 'var(--badge-coral-text)'};">
-            ${evalResult.isOpen ? `${Math.max(0, evalResult.usableMin)} min` : 'Closed in window'}
-          </span>
+        <div class="decision-math-line">
+          ${gap.durationMin}m gap − ${evalResult.route.etaThere}m there − ${evalResult.route.etaBack}m back − ${state.bufferMin}m buffer
         </div>
         <div class="buffer-control">
-          <span>Adjust buffer (min)</span>
+          <span>Gate/pack-up buffer</span>
           <span class="buffer-stepper">
             <button type="button" id="buf-minus" aria-label="Decrease buffer">−</button>
             <strong>${state.bufferMin}m</strong>
@@ -1626,14 +1793,9 @@ function renderDetailSheet(filtered) {
       </div>
     `
     : `
-      <div class="breakdown-card">
-        <div class="breakdown-head">
-          <span>Free Browse Mode</span>
-          <span class="status-badge status-badge--browse">${evalResult.route.etaThere}m away</span>
-        </div>
-        <p style="font-size:0.84rem;font-weight:700;color:var(--text-secondary);">
-          Pick a class gap in the top bar (or upload a schedule) to calculate your exact usable hangout stay.
-        </p>
+      <div class="decision-card decision-card--browse">
+        <div class="decision-headline">${evalResult.route.etaThere} min ${esc(mode.shortName.toLowerCase())} · ${esc(evalResult.route.distanceLabel)} away</div>
+        <div class="decision-math-line">Select a class gap in the top bar to see your exact stay time.</div>
       </div>
     `;
 
@@ -1650,31 +1812,21 @@ function renderDetailSheet(filtered) {
 
       <div class="detail-content">
         <div>
-          <div class="spot-card-pills" style="margin-bottom:6px;">
+          <h2 class="detail-title">${esc(spot.name)}</h2>
+          <div class="spot-card-pills" style="margin-top:5px;">
             <span class="cat-pill">${esc(spot.category)}</span>
             <span class="cat-pill">${esc(spot.budget || '₱')}</span>
+            <span class="cat-pill">${esc(formatTime12h(spot.openTime))}–${esc(formatTime12h(spot.closeTime))}</span>
             ${spot.userAdded ? `<span class="user-added-badge">User-Added</span>` : ''}
             ${isReported ? `<span class="reported-badge">Reported</span>` : ''}
           </div>
-          <h2 class="detail-title">${esc(spot.name)}</h2>
         </div>
+
+        ${decisionHtml}
 
         <p class="detail-desc">${esc(spot.description)}</p>
 
-        <div class="detail-info-grid">
-          <div class="info-tile">
-            <div class="info-tile-label">Hours</div>
-            <div class="info-tile-value">${esc(formatTime12h(spot.openTime))}–${esc(formatTime12h(spot.closeTime))}</div>
-          </div>
-          <div class="info-tile">
-            <div class="info-tile-label">Distance</div>
-            <div class="info-tile-value">${esc(evalResult.route.distanceLabel)} · ${evalResult.route.etaThere}m</div>
-          </div>
-        </div>
-
         ${(spot.tags || []).length ? `<div class="spot-tag-row">${spot.tags.map((t) => `<span class="chip" style="padding:4px 10px;font-size:0.76rem;min-height:30px;">${esc(t)}</span>`).join('')}</div>` : ''}
-
-        ${breakdownHtml}
       </div>
     </div>
 
@@ -1708,24 +1860,28 @@ function renderDetailSheet(filtered) {
   }
 
   detailSheet.querySelector('#detail-close-btn').addEventListener('click', () => {
+    sound.play('close');
     state.detailOpen = false;
     renderMapWorkspace();
   });
 
   detailSheet.querySelector('#buf-minus')?.addEventListener('click', () => {
+    sound.play('press');
     state.bufferMin = Math.max(0, state.bufferMin - 2);
     persistState();
     renderMapWorkspace();
   });
 
   detailSheet.querySelector('#buf-plus')?.addEventListener('click', () => {
+    sound.play('press');
     state.bufferMin = Math.min(30, state.bufferMin + 2);
     persistState();
     renderMapWorkspace();
   });
 
   detailSheet.querySelector('[data-upvote-id]').addEventListener('click', () => {
-    spotsRepo.toggleUpvote(spot.id);
+    const nowUpvoted = spotsRepo.toggleUpvote(spot.id);
+    sound.play(nowUpvoted ? 'upvote' : 'unvote');
     renderMapWorkspace();
     document.querySelectorAll(`[data-upvote-id="${spot.id}"]`).forEach((el) => {
       el.classList.remove('is-popping');
@@ -1735,6 +1891,7 @@ function renderDetailSheet(filtered) {
   });
 
   detailSheet.querySelector('[data-report-id]').addEventListener('click', () => {
+    sound.play('open');
     openReportModal(spot.id);
   });
 }
@@ -1783,6 +1940,7 @@ function openReportModal(spotId) {
     const reason = document.querySelector('input[name="reason"]:checked')?.value || 'Other';
     const note = document.getElementById('report-note').value;
     spotsRepo.addReport(spotId, { reason, note });
+    sound.play('warn');
     closeModal();
     showToast(`Thanks! Reported "${spot.name}".`, 'warn');
     renderMapWorkspace();
@@ -1828,6 +1986,7 @@ function openSchoolSwitcherModal() {
       state.detailOpen = false;
       state.pinDropMode = false;
       persistState();
+      sound.play('select');
       closeModal();
       mapInstance.recenter();
       renderMapWorkspace();
@@ -1891,11 +2050,6 @@ function openScheduleMenuModal() {
 /* -------- 2-Step Crowdsourced + Add Tambayan -------- */
 
 function startPinDropMode() {
-  if (!getMapboxToken()) {
-    openMapboxTokenModal();
-    showToast('Add your Mapbox token first to drop a pin on the real map.', 'warn');
-    return;
-  }
   const campus = getSelectedCampus();
   state.pinDropMode = true;
   state.detailOpen = false;
@@ -1911,6 +2065,7 @@ function startPinDropMode() {
 function cancelPinDropMode() {
   state.pinDropMode = false;
   state.draftPin = null;
+  lastDupWarnState = false;
   renderMapWorkspace();
   scheduleMapResize();
 }
@@ -1926,6 +2081,11 @@ function renderPinDropBanner() {
   const est = getRouteEstimate(campus.origin, state.draftPin, mode);
   const existing = spotsRepo.listByCampus(campus.id);
   const dup = checkDuplicateProximity(state.draftPin, existing);
+
+  if (dup.isTooClose && !lastDupWarnState) {
+    sound.play('warn');
+  }
+  lastDupWarnState = dup.isTooClose;
 
   pinDropBanner.classList.remove('hidden');
   pinDropBanner.innerHTML = `
@@ -2069,6 +2229,7 @@ function openAddSpotStep2Modal() {
     state.drawerCollapsed = false;
 
     closeModal();
+    sound.play('celebrate');
     launchConfetti();
     showToast(`Added "${spot.name}" to ${campus.shortName}!`, 'success');
     mapInstance.focusOnPoint(spot.lng, spot.lat);
@@ -2081,9 +2242,32 @@ function openAddSpotStep2Modal() {
    GLOBAL EVENT WIRING
    ============================================================================ */
 
+// Unlock Web Audio cleanly on the very first user gesture (iOS Safari safe)
+function unlockAudioOnce() {
+  sound.unlock();
+  document.removeEventListener('pointerdown', unlockAudioOnce);
+  document.removeEventListener('keydown', unlockAudioOnce);
+}
+document.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+document.addEventListener('keydown', unlockAudioOnce);
+
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="toggle-sound"]')) {
+    const enabled = toggleSound();
+    sound.setEnabled(enabled);
+    syncSoundButtons();
+    if (enabled) {
+      sound.play('toggleOn', { force: true });
+      showToast('Sound effects on', 'success', 1800);
+    } else {
+      showToast('Sound effects muted', 'default', 1800);
+    }
+    return;
+  }
+
   if (e.target.closest('[data-action="toggle-theme"]')) {
-    toggleTheme();
+    const next = toggleTheme();
+    sound.play(next === 'dark' ? 'toggleOff' : 'toggleOn');
     syncThemeButtons();
     if (mapInstance.isInitialized()) {
       mapInstance.setTheme(state.theme);
@@ -2092,12 +2276,14 @@ document.addEventListener('click', (e) => {
   }
 
   if (e.target.closest('[data-close-modal]') || e.target.id === 'modal-backdrop') {
+    sound.play('close');
     closeModal();
   }
 });
 
 obBackBtn.addEventListener('click', () => {
   if (state.onboardingStep > 1) {
+    sound.play('back');
     goToOnboardingStep(state.onboardingStep - 1);
   }
 });
@@ -2137,18 +2323,21 @@ mobileSheetToggle.addEventListener('click', () => {
     return;
   }
   state.drawerCollapsed = !state.drawerCollapsed;
+  sound.play(state.drawerCollapsed ? 'collapse' : 'expand');
   renderMapWorkspace();
   scheduleMapResize();
 });
 
 desktopCollapseBtn.addEventListener('click', () => {
   state.drawerCollapsed = true;
+  sound.play('collapse');
   renderMapWorkspace();
   scheduleMapResize();
 });
 
 showSpotsPill.addEventListener('click', () => {
   state.drawerCollapsed = false;
+  sound.play('expand');
   renderMapWorkspace();
   scheduleMapResize();
 });
@@ -2156,12 +2345,26 @@ showSpotsPill.addEventListener('click', () => {
 document.getElementById('map-zoom-in').innerHTML = renderIcon('plus');
 document.getElementById('map-zoom-out').innerHTML = renderIcon('minus');
 document.getElementById('map-recenter').innerHTML = renderIcon('recenter');
-document.getElementById('map-token-btn').innerHTML = renderIcon('key');
+const tokenBtnEl = document.getElementById('map-token-btn');
+tokenBtnEl.innerHTML = renderIcon('key');
+tokenBtnEl.classList.toggle('hidden', !IS_DEV);
 
-document.getElementById('map-zoom-in').addEventListener('click', () => mapInstance.zoomIn());
-document.getElementById('map-zoom-out').addEventListener('click', () => mapInstance.zoomOut());
-document.getElementById('map-recenter').addEventListener('click', () => mapInstance.recenter());
-document.getElementById('map-token-btn').addEventListener('click', openMapboxTokenModal);
+document.getElementById('map-zoom-in').addEventListener('click', () => {
+  sound.play('press');
+  mapInstance.zoomIn();
+});
+document.getElementById('map-zoom-out').addEventListener('click', () => {
+  sound.play('press');
+  mapInstance.zoomOut();
+});
+document.getElementById('map-recenter').addEventListener('click', () => {
+  sound.play('press');
+  mapInstance.recenter();
+});
+document.getElementById('map-token-btn').addEventListener('click', () => {
+  sound.play('open');
+  openMapboxTokenModal();
+});
 
 window.addEventListener('resize', () => {
   if (state.onboardingComplete) {
@@ -2201,4 +2404,5 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------------- Boot ---------------- */
 document.documentElement.setAttribute('data-theme', state.theme);
+sound.setEnabled(state.soundEnabled);
 renderApp();

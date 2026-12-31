@@ -1,7 +1,9 @@
 /* ============================================================================
-   tambay. — Real Mapbox GL JS Map Engine
-   Styles: streets-v12 (Light) & dark-v11 (Dark), custom HTML markers,
-   animated GeoJSON marching-ants routes, draggable drop-pin picker.
+   tambay. — Real Dual-Engine Interactive Map (Mapbox GL / MapLibre GL)
+   - If a public Mapbox token is configured at deploy time (or in ?dev=1 mode):
+     uses Mapbox GL JS (`streets-v12` Light / `dark-v11` Dark).
+   - Otherwise (default zero-setup experience for students):
+     uses MapLibre GL JS with crisp Carto Voyager / Dark Matter @2x tiles!
    ============================================================================ */
 
 import { CATEGORIES } from './data.js';
@@ -12,8 +14,16 @@ const ROUTE_SOURCE_ID = 'tambay-route';
 const ROUTE_CASING_LAYER = 'tambay-route-casing';
 const ROUTE_ANTS_LAYER = 'tambay-route-ants';
 
-const STYLE_LIGHT = 'mapbox://styles/mapbox/streets-v12';
-const STYLE_DARK = 'mapbox://styles/mapbox/dark-v11';
+const MAPBOX_STYLE_LIGHT = 'mapbox://styles/mapbox/streets-v12';
+const MAPBOX_STYLE_DARK = 'mapbox://styles/mapbox/dark-v11';
+
+// Zero-key, watermark-free real OpenStreetMap vector styles via OpenFreeMap
+const LIBRE_STYLE_LIGHT = 'https://tiles.openfreemap.org/styles/liberty';
+const LIBRE_STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
+
+function getLibreStyle(theme) {
+  return theme === 'dark' ? LIBRE_STYLE_DARK : LIBRE_STYLE_LIGHT;
+}
 
 const CATEGORY_COLOR_MAP = new Map(CATEGORIES.map((c) => [c.id, c]));
 
@@ -81,7 +91,7 @@ export function checkDuplicateProximity(pin, existingSpots) {
 function routeColorForStatus(status) {
   if (status === 'doable') return '#58CC02';
   if (status === 'tight') return '#FFC800';
-  if (status === 'too-tight' || status === 'closed') return '#FF4B4B';
+  if (status === 'too-tight' || status === 'closed') return '#DC2626';
   return '#1CB0F6';
 }
 
@@ -90,6 +100,8 @@ export class TambayMap {
     this.container = container;
     this.callbacks = callbacks;
 
+    this.gl = null;
+    this.engine = null; // 'mapbox' | 'maplibre'
     this.map = null;
     this.activeToken = '';
     this.activeTheme = 'light';
@@ -114,34 +126,49 @@ export class TambayMap {
     return Boolean(this.map);
   }
 
-  init(token, theme = 'light', campus = null) {
+  getEngine() {
+    return this.engine;
+  }
+
+  init(token = '', theme = 'light', campus = null) {
     const cleanToken = String(token || '').trim();
-    if (!cleanToken) return false;
-    if (!window.mapboxgl) {
-      this.callbacks.onAuthError?.('Mapbox GL JS library failed to load. Check your internet connection.');
+    const wantEngine = cleanToken && window.mapboxgl ? 'mapbox' : 'maplibre';
+    const glLib = wantEngine === 'mapbox' ? window.mapboxgl : window.maplibregl;
+
+    if (!glLib) {
       return false;
     }
 
-    // Re-use if already initialized with same token
-    if (this.map && this.activeToken === cleanToken) {
+    // Re-use if already initialized with same engine and token
+    if (this.map && this.engine === wantEngine && this.activeToken === cleanToken) {
       if (this.activeTheme !== theme) this.setTheme(theme);
       return true;
     }
 
     this.destroy();
+    this.gl = glLib;
+    this.engine = wantEngine;
     this.activeToken = cleanToken;
     this.activeTheme = theme === 'dark' ? 'dark' : 'light';
     this.activeCampusId = campus?.id || null;
     this.styleReady = false;
 
-    window.mapboxgl.accessToken = cleanToken;
+    if (wantEngine === 'mapbox') {
+      window.mapboxgl.accessToken = cleanToken;
+    }
 
     const origin = campus?.origin || { lng: 120.2828, lat: 14.8327 };
     const zoom = campus?.defaultZoom || 15.2;
+    const style =
+      wantEngine === 'mapbox'
+        ? this.activeTheme === 'dark'
+          ? MAPBOX_STYLE_DARK
+          : MAPBOX_STYLE_LIGHT
+        : getLibreStyle(this.activeTheme);
 
-    this.map = new window.mapboxgl.Map({
+    this.map = new glLib.Map({
       container: this.container,
-      style: this.activeTheme === 'dark' ? STYLE_DARK : STYLE_LIGHT,
+      style,
       center: [origin.lng, origin.lat],
       zoom,
       attributionControl: true,
@@ -162,13 +189,18 @@ export class TambayMap {
       }
     });
 
-    this.map.on('error', (evt) => {
-      const status = evt?.error?.status;
-      const msg = String(evt?.error?.message || '');
-      if (status === 401 || status === 403 || /unauthorized|forbidden|access token/i.test(msg)) {
-        this.callbacks.onAuthError?.('Invalid or unauthorized Mapbox token. Please check your public pk.… token.');
-      }
-    });
+    if (wantEngine === 'mapbox') {
+      this.map.on('error', (evt) => {
+        const status = evt?.error?.status;
+        const msg = String(evt?.error?.message || '');
+        if (status === 401 || status === 403 || /unauthorized|forbidden|access token/i.test(msg)) {
+          // Graceful automatic fallback to MapLibre real map if token fails
+          this.callbacks.onAuthError?.('Mapbox token rejected — fell back to free street map.');
+          this.init('', this.activeTheme, this.lastPayload?.campus || campus);
+          if (this.lastPayload) this.render(this.lastPayload);
+        }
+      });
+    }
 
     return true;
   }
@@ -178,7 +210,13 @@ export class TambayMap {
     if (!this.map || this.activeTheme === nextTheme) return;
     this.activeTheme = nextTheme;
     this.styleReady = false;
-    this.map.setStyle(nextTheme === 'dark' ? STYLE_DARK : STYLE_LIGHT);
+    const style =
+      this.engine === 'mapbox'
+        ? nextTheme === 'dark'
+          ? MAPBOX_STYLE_DARK
+          : MAPBOX_STYLE_LIGHT
+        : getLibreStyle(nextTheme);
+    this.map.setStyle(style);
   }
 
   _ensureRouteLayers() {
@@ -200,7 +238,7 @@ export class TambayMap {
         paint: {
           'line-color': this.activeTheme === 'dark' ? '#101A23' : '#FFFFFF',
           'line-width': 9,
-          'line-opacity': 0.85,
+          'line-opacity': 0.88,
         },
       });
     }
@@ -256,7 +294,7 @@ export class TambayMap {
 
     const tick = (timestamp) => {
       if (!this.map || !this.styleReady) return;
-      if (timestamp - this.lastAntsTime >= 90) {
+      if (timestamp - this.lastAntsTime >= 95) {
         this.lastAntsTime = timestamp;
         this.antsStep = (this.antsStep + 1) % DASH_SEQUENCE.length;
         if (this.map.getLayer(ROUTE_ANTS_LAYER)) {
@@ -292,9 +330,8 @@ export class TambayMap {
     this.lastPayload = { campus, evaluatedSpots, selectedSpotId, pinDropMode, draftPin };
     this.container.classList.toggle('is-picking', Boolean(pinDropMode));
 
-    if (!this.map) return;
+    if (!this.map || !this.gl) return;
 
-    // Fly cleanly when campus switches
     if (campus && this.activeCampusId !== campus.id) {
       this.activeCampusId = campus.id;
       this.map.flyTo({
@@ -304,25 +341,26 @@ export class TambayMap {
       });
     }
 
-    // 1. Campus Gate Marker
+    // 1. Campus Gate Marker (outer root reserved strictly for MapLibre/Mapbox transform)
     if (this.campusMarker) this.campusMarker.remove();
-    const campusEl = document.createElement('div');
-    campusEl.className = 'mb-campus-marker';
-    campusEl.setAttribute('aria-label', `${campus.name} gate anchor`);
-    campusEl.innerHTML = `
-      <span class="mb-campus-ring"></span>
-      <span class="mb-campus-dot">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="#FFFFFF" aria-hidden="true">
-          <path d="M12 4L3 9l9 5 9-5-9-5zm-5 7.5V15c0 1.8 10 1.8 10 0v-3.5l-5 2.8-5-2.8z"/>
-        </svg>
-      </span>
-      <span class="mb-campus-label">${escapeAttr(campus.shortName)} Gate</span>
+    const campusRoot = document.createElement('div');
+    campusRoot.className = 'mb-marker-root mb-marker-root--campus';
+    campusRoot.innerHTML = `
+      <div class="mb-campus-inner" aria-label="${escapeAttr(campus.name)} gate anchor">
+        <span class="mb-campus-ring"></span>
+        <span class="mb-campus-dot">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="#0d2538" aria-hidden="true">
+            <path d="M12 4L3 9l9 5 9-5-9-5zm-5 7.5V15c0 1.8 10 1.8 10 0v-3.5l-5 2.8-5-2.8z"/>
+          </svg>
+        </span>
+        <span class="mb-campus-label">${escapeAttr(campus.shortName)} Gate</span>
+      </div>
     `;
-    this.campusMarker = new window.mapboxgl.Marker({ element: campusEl, anchor: 'center' })
+    this.campusMarker = new this.gl.Marker({ element: campusRoot, anchor: 'center' })
       .setLngLat([campus.origin.lng, campus.origin.lat])
       .addTo(this.map);
 
-    // 2. Spot Markers
+    // 2. Spot Markers (outer root reserved strictly for MapLibre/Mapbox transform)
     this._clearSpotMarkers();
     const showAllLabels = evaluatedSpots.length <= 10;
 
@@ -336,34 +374,40 @@ export class TambayMap {
           : evalResult.status === 'tight'
             ? '#FFC800'
             : evalResult.status === 'too-tight' || evalResult.status === 'closed'
-              ? '#FF4B4B'
+              ? '#DC2626'
               : '#FFFFFF';
 
       const iconMarkup = CATEGORY_ICON_PATHS[spot.category] || CATEGORY_ICON_PATHS.Cafe;
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = `mb-spot-marker ${isSelected ? 'is-selected' : ''}`;
-      el.setAttribute('aria-label', `${spot.name}, ${spot.category}, ${evalResult.badgeLabel}`);
-      el.innerHTML = `
+      const root = document.createElement('div');
+      root.className = `mb-marker-root ${isSelected ? 'mb-marker-root--selected' : ''}`;
+      root.dataset.markerSpotId = spot.id;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mb-spot-btn ${isSelected ? 'is-selected' : ''}`;
+      btn.setAttribute('aria-label', `${spot.name}, ${spot.category}, ${evalResult.badgeLabel}`);
+      btn.innerHTML = `
         <span class="mb-pin-wrap">
-          <svg viewBox="-22 -44 44 50" width="40" height="44" aria-hidden="true">
-            <ellipse cx="0" cy="3" rx="10" ry="3.5" fill="rgba(14,34,52,0.28)" />
-            <path d="M0 2 C-12 -10 -16 -18 -16 -24 A16 16 0 1 1 16 -24 C16 -18 12 -10 0 2 Z" fill="${cat.color}" stroke="${isSelected ? '#FFFFFF' : ringColor}" stroke-width="${isSelected ? 4 : 3}" />
-            <g transform="translate(0, -24)">${iconMarkup}</g>
-            ${spot.userAdded ? `<circle cx="12" cy="-35" r="6" fill="#FFC800" stroke="#FFFFFF" stroke-width="2" />` : ''}
+          <svg viewBox="-22 -44 44 46" width="40" height="42" aria-hidden="true">
+            <ellipse cx="0" cy="0" rx="9" ry="2.6" fill="rgba(14,34,52,0.28)" />
+            <path d="M0 0 C-12 -12 -16 -20 -16 -26 A16 16 0 1 1 16 -26 C16 -20 12 -12 0 0 Z" fill="${cat.color}" stroke="${isSelected ? '#FFFFFF' : ringColor}" stroke-width="${isSelected ? 4 : 3}" />
+            <g transform="translate(0, -26)">${iconMarkup}</g>
+            ${spot.userAdded ? `<circle cx="12" cy="-37" r="6" fill="#FFC800" stroke="#FFFFFF" stroke-width="2" />` : ''}
           </svg>
         </span>
         ${isSelected || showAllLabels ? `<span class="mb-pin-label">${escapeAttr(spot.name.length > 20 ? spot.name.slice(0, 19) + '…' : spot.name)}</span>` : ''}
       `;
 
-      el.addEventListener('click', (e) => {
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!this.lastPayload?.pinDropMode) {
           this.callbacks.onSelectSpot?.(spot.id);
         }
       });
 
-      const marker = new window.mapboxgl.Marker({ element: el, anchor: 'bottom' })
+      root.appendChild(btn);
+
+      const marker = new this.gl.Marker({ element: root, anchor: 'bottom' })
         .setLngLat([spot.lng, spot.lat])
         .addTo(this.map);
 
@@ -386,16 +430,15 @@ export class TambayMap {
       };
       this._applyRouteData();
 
-      // Place midpoint ETA badge along the active route
       const coords = this.currentRouteGeometry.coordinates;
       const midCoord = coords[Math.floor(coords.length / 2)] || [
         (campus.origin.lng + spot.lng) / 2,
         (campus.origin.lat + spot.lat) / 2,
       ];
-      const badgeEl = document.createElement('div');
-      badgeEl.className = 'mb-route-badge';
-      badgeEl.textContent = `${evalResult.route.etaThere}m · ${evalResult.route.distanceLabel}`;
-      this.routeBadgeMarker = new window.mapboxgl.Marker({ element: badgeEl, anchor: 'center' })
+      const badgeRoot = document.createElement('div');
+      badgeRoot.className = 'mb-marker-root mb-marker-root--badge';
+      badgeRoot.innerHTML = `<div class="mb-route-badge">${escapeAttr(evalResult.route.etaThere)}m · ${escapeAttr(evalResult.route.distanceLabel)}</div>`;
+      this.routeBadgeMarker = new this.gl.Marker({ element: badgeRoot, anchor: 'center' })
         .setLngLat(midCoord)
         .addTo(this.map);
     } else {
@@ -406,17 +449,19 @@ export class TambayMap {
     // 4. Draggable Drop-Pin Marker (Step 1 Add Tambayan)
     if (pinDropMode && draftPin) {
       if (!this.dropMarker) {
-        const dropEl = document.createElement('div');
-        dropEl.className = 'mb-drop-pin drop-pin-active';
-        dropEl.innerHTML = `
-          <svg viewBox="-26 -54 52 60" width="46" height="54" aria-hidden="true">
-            <ellipse cx="0" cy="3" rx="12" ry="4.5" fill="rgba(28,176,246,0.34)" />
-            <path d="M0 2 C-15 -14 -20 -24 -20 -31 A20 20 0 1 1 20 -31 C20 -24 15 -14 0 2 Z" fill="#1CB0F6" stroke="#FFFFFF" stroke-width="4" />
-            <path d="M0 -39 v16 M-8 -31 h16" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" />
-          </svg>
+        const dropRoot = document.createElement('div');
+        dropRoot.className = 'mb-marker-root mb-marker-root--drop';
+        dropRoot.innerHTML = `
+          <div class="mb-drop-inner drop-pin-active">
+            <svg viewBox="-26 -54 52 56" width="46" height="50" aria-hidden="true">
+              <ellipse cx="0" cy="0" rx="11" ry="3.2" fill="rgba(28,176,246,0.34)" />
+              <path d="M0 0 C-15 -14 -20 -24 -20 -31 A20 20 0 1 1 20 -31 C20 -24 15 -14 0 0 Z" fill="#1CB0F6" stroke="#FFFFFF" stroke-width="4" />
+              <path d="M0 -39 v16 M-8 -31 h16" stroke="#0d2538" stroke-width="4" stroke-linecap="round" />
+            </svg>
+          </div>
         `;
-        this.dropMarker = new window.mapboxgl.Marker({
-          element: dropEl,
+        this.dropMarker = new this.gl.Marker({
+          element: dropRoot,
           anchor: 'bottom',
           draggable: true,
         })
@@ -437,7 +482,6 @@ export class TambayMap {
     }
   }
 
-  /** Updates the marching-ants line geometry after Mapbox Directions responds. */
   setRouteGeometry(geometry, status = null) {
     if (status) this.currentRouteColor = routeColorForStatus(status);
     this.currentRouteGeometry = geometry;
@@ -505,5 +549,7 @@ export class TambayMap {
     }
     this.styleReady = false;
     this.activeToken = '';
+    this.engine = null;
+    this.gl = null;
   }
 }

@@ -27,7 +27,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 
-  <!-- Mapbox GL JS -->
+  <!-- MapLibre GL JS (zero-key real interactive map default) -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- Mapbox GL JS (automatically activated when TAMBAY_CONFIG.mapboxToken is set) -->
   <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet">
   <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
 
@@ -37,7 +41,7 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Onboarding View (Steps 1–4) -->
+    <!-- Onboarding View -->
     <section id="onboarding-view" class="onboarding-view" aria-label="Onboarding">
       <header class="onboarding-header">
         <div class="onboarding-header-inner">
@@ -49,20 +53,30 @@
             title="Go back"
           ></button>
 
-          <div class="ob-progress-wrap" aria-label="Onboarding progress">
-            <div class="ob-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1" id="ob-progressbar">
+          <div class="ob-progress-wrap" id="ob-progress-wrap" aria-label="Setup progress">
+            <div class="ob-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ob-progressbar">
               <div class="ob-progress-fill" id="ob-progress-fill"></div>
             </div>
-            <span class="ob-step-label" id="ob-step-label">1 / 4</span>
+            <span class="ob-step-label" id="ob-step-label">1 / 3</span>
           </div>
 
-          <button
-            type="button"
-            class="icon-btn theme-toggle-btn"
-            data-action="toggle-theme"
-            aria-label="Switch to dark mode"
-            title="Toggle Light / Dark mode"
-          ></button>
+          <div class="ob-header-actions">
+            <button
+              type="button"
+              class="icon-btn sound-toggle-btn"
+              data-action="toggle-sound"
+              aria-label="Mute sound effects"
+              aria-pressed="true"
+              title="Toggle sound effects"
+            ></button>
+            <button
+              type="button"
+              class="icon-btn theme-toggle-btn"
+              data-action="toggle-theme"
+              aria-label="Switch to dark mode"
+              title="Toggle Light / Dark mode"
+            ></button>
+          </div>
         </div>
       </header>
 
@@ -113,12 +127,12 @@
           </div>
         </aside>
 
-        <!-- Interactive Mapbox Map Area -->
+        <!-- Interactive Real Map Area -->
         <main class="map-stage" id="map-stage" aria-label="Interactive campus map">
           <div id="map-viewport" class="map-viewport"></div>
 
-          <!-- Mapbox Token Setup Overlay (shown when no token is saved) -->
-          <div id="mapbox-token-overlay" class="mapbox-token-overlay hidden" role="region" aria-label="Mapbox access token setup"></div>
+          <!-- Dev-only Mapbox token overlay (hidden in production / normal student flow) -->
+          <div id="mapbox-token-overlay" class="mapbox-token-overlay hidden" role="region" aria-label="Developer map token setup"></div>
 
           <!-- Floating Show Spots pill (shown when desktop drawer is minimized) -->
           <button
@@ -134,12 +148,12 @@
           <!-- Map Legend / Route hint -->
           <div id="map-route-chip" class="map-route-chip hidden" aria-live="polite"></div>
 
-          <!-- Floating Zoom, Recenter & Mapbox Token Controls -->
+          <!-- Floating Zoom & Recenter Controls (token button dev-only via ?dev=1) -->
           <div class="map-controls" role="group" aria-label="Map zoom controls">
             <button type="button" class="map-ctrl-btn" id="map-zoom-in" aria-label="Zoom in" title="Zoom in"></button>
             <button type="button" class="map-ctrl-btn" id="map-zoom-out" aria-label="Zoom out" title="Zoom out"></button>
             <button type="button" class="map-ctrl-btn" id="map-recenter" aria-label="Recenter map" title="Recenter map"></button>
-            <button type="button" class="map-ctrl-btn" id="map-token-btn" aria-label="Mapbox token settings" title="Mapbox token settings"></button>
+            <button type="button" class="map-ctrl-btn hidden" id="map-token-btn" aria-label="Mapbox token settings" title="Mapbox token settings (dev)"></button>
           </div>
 
           <!-- Quick Spot Preview Banner on mobile when a pin is tapped & sheet collapsed -->
@@ -158,7 +172,7 @@
     </section>
   </div>
 
-  <!-- Modal Layer (Report, Add Spot Step 2, Add Custom School, School Switcher, Schedule Menu) -->
+  <!-- Modal Layer (Report, Filters, Transport Picker, Add Spot Step 2, Custom School, Switcher, Schedule Menu) -->
   <div id="modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
     <div id="modal-dialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
   </div>

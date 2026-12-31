@@ -105,6 +105,15 @@ export function sortBlocks(blocks) {
   });
 }
 
+/** Format minutes since midnight compactly without AM/PM (e.g. "10:15" or "2:00"). */
+export function formatMinutesCompact(totalMin) {
+  const normalized = ((totalMin % 1440) + 1440) % 1440;
+  const h24 = Math.floor(normalized / 60);
+  const m = normalized % 60;
+  const h12 = h24 % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')}`;
+}
+
 /**
  * Detect vacant class gaps >= 20 minutes between consecutive classes per day.
  */
@@ -133,6 +142,7 @@ export function computeGaps(blocks) {
       const curr = list[i];
       const gapDuration = curr.startMin - furthestEnd;
       if (gapDuration >= 20) {
+        const durLabel = formatDuration(gapDuration);
         gaps.push({
           id: `gap-${day}-${furthestEnd}-${curr.startMin}`,
           day,
@@ -143,7 +153,8 @@ export function computeGaps(blocks) {
           durationMin: gapDuration,
           afterSubject: prevSubject,
           beforeSubject: curr.subject,
-          label: `${day} · ${formatMinutes12h(furthestEnd)}–${formatMinutes12h(curr.startMin)} (${formatDuration(gapDuration)})`,
+          label: `${durLabel} free · ${day} ${formatMinutesCompact(furthestEnd)}`,
+          fullLabel: `${day} · ${formatMinutes12h(furthestEnd)}–${formatMinutes12h(curr.startMin)} (${durLabel})`,
         });
       }
       if (curr.endMin >= furthestEnd) {
@@ -184,18 +195,22 @@ export function getRouteEstimate(origin, spot, mode) {
 }
 
 /**
- * Fetches a real road-following route geometry from Mapbox Directions API v5.
- * Cached in memory per (origin, spot, mode profile). Returns `null` if no token,
- * offline, or API error so UI falls back cleanly to a straight line + Haversine.
+ * Fetches a real road-following route geometry.
+ * Uses Mapbox Directions v5 when a public token is configured, and falls back
+ * seamlessly to free OSRM public routing when running keyless on MapLibre.
  */
-export async function fetchMapboxRoute(origin, spot, mode, token) {
-  if (!token || !origin || !spot) return null;
+export async function fetchMapboxRoute(origin, spot, mode, token = '') {
+  if (!origin || !spot) return null;
   const profile = mode.mapboxProfile || 'walking';
-  const cacheKey = `${profile}:${origin.lng.toFixed(5)},${origin.lat.toFixed(5)}:${spot.lng.toFixed(5)},${spot.lat.toFixed(5)}`;
+  const osrmProfile = profile === 'cycling' ? 'bike' : profile === 'driving' ? 'car' : 'foot';
+  const provider = token ? 'mapbox' : 'osrm';
+  const cacheKey = `${provider}:${profile}:${origin.lng.toFixed(5)},${origin.lat.toFixed(5)}:${spot.lng.toFixed(5)},${spot.lat.toFixed(5)}`;
   if (routeCache.has(cacheKey)) return routeCache.get(cacheKey);
 
   const coords = `${origin.lng},${origin.lat};${spot.lng},${spot.lat}`;
-  const url = `https://api.mapbox.com/directions/v5/mapbox/${profile}/${coords}?geometries=geojson&overview=full&access_token=${encodeURIComponent(token)}`;
+  const url = token
+    ? `https://api.mapbox.com/directions/v5/mapbox/${profile}/${coords}?geometries=geojson&overview=full&access_token=${encodeURIComponent(token)}`
+    : `https://router.project-osrm.org/route/v1/${osrmProfile}/${coords}?geometries=geojson&overview=full`;
 
   try {
     const res = await fetch(url);
@@ -263,6 +278,8 @@ export function evaluateSpotForGap(spot, gap, origin, mode, bufferMin = 12) {
 
   const isOpen = isSpotOpenForGap(spot, gap);
   const usableMin = gap.durationMin - (route.roundTripMin + bufferMin);
+  const leaveByMin = gap.endMin - route.etaBack - bufferMin;
+  const leaveByLabel = formatMinutesCompact(leaveByMin);
 
   if (!isOpen) {
     return {
@@ -271,6 +288,7 @@ export function evaluateSpotForGap(spot, gap, origin, mode, bufferMin = 12) {
       usableMin: Math.max(0, usableMin),
       bufferMin,
       gapDurationMin: gap.durationMin,
+      leaveByLabel: null,
       badgeLabel: `Closed (${formatTime12h(spot.openTime)}–${formatTime12h(spot.closeTime)})`,
       shortLabel: 'Closed',
       route,
@@ -284,7 +302,8 @@ export function evaluateSpotForGap(spot, gap, origin, mode, bufferMin = 12) {
       usableMin,
       bufferMin,
       gapDurationMin: gap.durationMin,
-      badgeLabel: `~${usableMin} min usable stay`,
+      leaveByLabel,
+      badgeLabel: `Stay ${usableMin}m · Leave by ${leaveByLabel}`,
       shortLabel: `~${usableMin}m stay`,
       route,
     };
@@ -297,7 +316,8 @@ export function evaluateSpotForGap(spot, gap, origin, mode, bufferMin = 12) {
       usableMin,
       bufferMin,
       gapDurationMin: gap.durationMin,
-      badgeLabel: `~${usableMin} min usable`,
+      leaveByLabel,
+      badgeLabel: `Stay ${usableMin}m · Leave by ${leaveByLabel}`,
       shortLabel: `~${usableMin}m tight`,
       route,
     };
@@ -309,6 +329,7 @@ export function evaluateSpotForGap(spot, gap, origin, mode, bufferMin = 12) {
     usableMin,
     bufferMin,
     gapDurationMin: gap.durationMin,
+    leaveByLabel,
     badgeLabel: usableMin <= 0 ? 'Too tight — trip eats gap' : `Too tight (~${usableMin}m left)`,
     shortLabel: 'Too tight',
     route,

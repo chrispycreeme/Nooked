@@ -47,6 +47,7 @@ function getDefaultPersistedState() {
     upvotes: {},
     reports: {},
     mapboxToken: '',
+    soundEnabled: true,
   };
 }
 
@@ -124,6 +125,7 @@ export function persistState() {
       upvotes: state.upvotes,
       reports: state.reports,
       mapboxToken: state.mapboxToken,
+      soundEnabled: state.soundEnabled,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
@@ -154,6 +156,16 @@ export function setTheme(theme) {
 export function toggleTheme() {
   setTheme(state.theme === 'dark' ? 'light' : 'dark');
   return state.theme;
+}
+
+export function setSoundEnabled(enabled) {
+  state.soundEnabled = Boolean(enabled);
+  persistState();
+  return state.soundEnabled;
+}
+
+export function toggleSound() {
+  return setSoundEnabled(!state.soundEnabled);
 }
 
 export function getAllCampuses() {

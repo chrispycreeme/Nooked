@@ -117,12 +117,14 @@ export function renderTambi(pose = 'welcome', options = {}) {
           <path d="M103.5 63 L114 60" stroke="#142636" stroke-width="3" stroke-linecap="round" />
           <!-- Focused smile -->
           <path d="M67 82 Q75 86 84 80" stroke="#142636" stroke-width="3.5" stroke-linecap="round" fill="none" />
-          <!-- Sweeping Magnifying Glass -->
-          <g class="tambi-mag" transform="translate(106 54)">
-            <line x1="11" y1="20" x2="25" y2="37" stroke="#E5A900" stroke-width="6.5" stroke-linecap="round" />
-            <line x1="11" y1="20" x2="25" y2="37" stroke="#FFC800" stroke-width="3.5" stroke-linecap="round" />
-            <circle cx="3" cy="11" r="16" fill="#E6F7FF" fill-opacity="0.7" stroke="#FFC800" stroke-width="5" />
-            <path d="M-5 5 A9 9 0 0 1 6 1" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+          <!-- Sweeping Magnifying Glass (outer group positions, inner group animates) -->
+          <g transform="translate(104 52)">
+            <g class="tambi-mag">
+              <line x1="11" y1="20" x2="25" y2="37" stroke="#E5A900" stroke-width="6.5" stroke-linecap="round" />
+              <line x1="11" y1="20" x2="25" y2="37" stroke="#FFC800" stroke-width="3.5" stroke-linecap="round" />
+              <circle cx="3" cy="11" r="16" fill="#E6F7FF" fill-opacity="0.7" stroke="#FFC800" stroke-width="5" />
+              <path d="M-5 5 A9 9 0 0 1 6 1" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+            </g>
           </g>
         </g>
       </svg>
@@ -319,10 +321,10 @@ export function renderTransportArt(modeId) {
         <path d="M56 38 L72 38 L78 52 H56 Z" fill="#FF4B4B"/>
         <circle cx="72" cy="28" r="5" fill="#1899D6"/>
         <!-- Wheels -->
-        <circle cx="28" cy="54" r="9" fill="#142636"/>
-        <circle cx="28" cy="54" r="4" fill="#DCE6EE"/>
-        <circle cx="72" cy="54" r="9" fill="#142636"/>
-        <circle cx="72" cy="54" r="4" fill="#DCE6EE"/>
+        <circle cx="28" cy="54" r="9" fill="var(--art-ink)"/>
+        <circle cx="28" cy="54" r="4" fill="var(--art-hub)"/>
+        <circle cx="72" cy="54" r="9" fill="var(--art-ink)"/>
+        <circle cx="72" cy="54" r="4" fill="var(--art-hub)"/>
       </svg>
     `,
     jeepney: `
@@ -341,22 +343,22 @@ export function renderTransportArt(modeId) {
         <!-- Headlight -->
         <circle cx="82" cy="43" r="3" fill="#FFFFFF"/>
         <!-- Wheels -->
-        <circle cx="27" cy="55" r="9" fill="#142636"/>
-        <circle cx="27" cy="55" r="4" fill="#DCE6EE"/>
-        <circle cx="69" cy="55" r="9" fill="#142636"/>
-        <circle cx="69" cy="55" r="4" fill="#DCE6EE"/>
+        <circle cx="27" cy="55" r="9" fill="var(--art-ink)"/>
+        <circle cx="27" cy="55" r="4" fill="var(--art-hub)"/>
+        <circle cx="69" cy="55" r="9" fill="var(--art-ink)"/>
+        <circle cx="69" cy="55" r="4" fill="var(--art-hub)"/>
       </svg>
     `,
     bike: `
       <svg viewBox="0 0 96 72" width="100%" height="100%" aria-hidden="true">
         <ellipse cx="48" cy="64" rx="36" ry="4.5" fill="rgba(88,204,2,0.18)"/>
-        <circle cx="25" cy="50" r="13" stroke="#142636" stroke-width="5" fill="none"/>
-        <circle cx="71" cy="50" r="13" stroke="#142636" stroke-width="5" fill="none"/>
+        <circle cx="25" cy="50" r="13" stroke="var(--art-ink)" stroke-width="5" fill="none"/>
+        <circle cx="71" cy="50" r="13" stroke="var(--art-ink)" stroke-width="5" fill="none"/>
         <path d="M25 50 L43 32 L63 32 L71 50" stroke="#58CC02" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
         <path d="M25 50 L48 50 L63 32" stroke="#58CC02" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
-        <path d="M48 50 L40 26" stroke="#1899D6" stroke-width="4.5" stroke-linecap="round"/>
-        <line x1="34" y1="26" x2="46" y2="26" stroke="#142636" stroke-width="4.5" stroke-linecap="round"/>
-        <path d="M63 32 L60 22 H69" stroke="#142636" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path d="M48 50 L40 26" stroke="#1CB0F6" stroke-width="4.5" stroke-linecap="round"/>
+        <line x1="34" y1="26" x2="46" y2="26" stroke="var(--art-ink)" stroke-width="4.5" stroke-linecap="round"/>
+        <path d="M63 32 L60 22 H69" stroke="var(--art-ink)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
         <circle cx="25" cy="50" r="3" fill="#FFC800"/>
         <circle cx="71" cy="50" r="3" fill="#FFC800"/>
       </svg>
@@ -369,10 +371,10 @@ export function renderTransportArt(modeId) {
         <rect x="30" y="25" width="16" height="9" rx="2" fill="#DFF4FF"/>
         <rect x="50" y="25" width="14" height="9" rx="2" fill="#DFF4FF"/>
         <rect x="76" y="40" width="7" height="5" rx="2" fill="#FFC800"/>
-        <circle cx="28" cy="55" r="9" fill="#142636"/>
-        <circle cx="28" cy="55" r="4" fill="#DCE6EE"/>
-        <circle cx="68" cy="55" r="9" fill="#142636"/>
-        <circle cx="68" cy="55" r="4" fill="#DCE6EE"/>
+        <circle cx="28" cy="55" r="9" fill="var(--art-ink)"/>
+        <circle cx="28" cy="55" r="4" fill="var(--art-hub)"/>
+        <circle cx="68" cy="55" r="9" fill="var(--art-ink)"/>
+        <circle cx="68" cy="55" r="4" fill="var(--art-hub)"/>
       </svg>
     `,
   };
@@ -531,6 +533,9 @@ export function renderIcon(name) {
     route: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H13a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h4.5"/></svg>`,
     replay: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
     key: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.9 12.1L20 3M17 6l3 3M14.5 8.5l2.5 2.5"/></svg>`,
+    volumeOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`,
+    volumeOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+    sliders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="var(--surface)"/><circle cx="15" cy="12" r="2.2" fill="var(--surface)"/><circle cx="10" cy="18" r="2.2" fill="var(--surface)"/></svg>`,
   };
   return icons[name] || '';
 }
