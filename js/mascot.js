@@ -309,46 +309,6 @@ export function renderTransportArt(modeId) {
         <rect x="36" y="29" width="16" height="17" rx="5" fill="#1CB0F6"/>
       </svg>
     `,
-    tricycle: `
-      <svg viewBox="0 0 96 72" width="100%" height="100%" aria-hidden="true">
-        <ellipse cx="48" cy="63" rx="36" ry="5" fill="rgba(28,176,246,0.16)"/>
-        <!-- Sidecar cab -->
-        <rect x="18" y="22" width="38" height="30" rx="8" fill="#1CB0F6"/>
-        <path d="M14 24 H58" stroke="#1280B8" stroke-width="5" stroke-linecap="round"/>
-        <rect x="24" y="28" width="24" height="14" rx="4" fill="#DFF4FF"/>
-        <rect x="18" y="42" width="38" height="5" fill="#FFC800"/>
-        <!-- Motorcycle tail -->
-        <path d="M56 38 L72 38 L78 52 H56 Z" fill="#FF4B4B"/>
-        <circle cx="72" cy="28" r="5" fill="#1899D6"/>
-        <!-- Wheels -->
-        <circle cx="28" cy="54" r="9" fill="var(--art-ink)"/>
-        <circle cx="28" cy="54" r="4" fill="var(--art-hub)"/>
-        <circle cx="72" cy="54" r="9" fill="var(--art-ink)"/>
-        <circle cx="72" cy="54" r="4" fill="var(--art-hub)"/>
-      </svg>
-    `,
-    jeepney: `
-      <svg viewBox="0 0 96 72" width="100%" height="100%" aria-hidden="true">
-        <ellipse cx="48" cy="64" rx="40" ry="5" fill="rgba(28,176,246,0.16)"/>
-        <!-- Main body -->
-        <path d="M12 24 H66 L74 36 H84 V54 H12 Z" fill="#FFC800"/>
-        <rect x="12" y="41" width="72" height="5" fill="#FF4B4B"/>
-        <rect x="12" y="46" width="72" height="4" fill="#1CB0F6"/>
-        <!-- Roof rack -->
-        <rect x="16" y="19" width="48" height="5" rx="2.5" fill="#1280B8"/>
-        <!-- Windows -->
-        <rect x="18" y="28" width="14" height="10" rx="2" fill="#DFF4FF"/>
-        <rect x="36" y="28" width="14" height="10" rx="2" fill="#DFF4FF"/>
-        <rect x="54" y="28" width="12" height="10" rx="2" fill="#DFF4FF"/>
-        <!-- Headlight -->
-        <circle cx="82" cy="43" r="3" fill="#FFFFFF"/>
-        <!-- Wheels -->
-        <circle cx="27" cy="55" r="9" fill="var(--art-ink)"/>
-        <circle cx="27" cy="55" r="4" fill="var(--art-hub)"/>
-        <circle cx="69" cy="55" r="9" fill="var(--art-ink)"/>
-        <circle cx="69" cy="55" r="4" fill="var(--art-hub)"/>
-      </svg>
-    `,
     bike: `
       <svg viewBox="0 0 96 72" width="100%" height="100%" aria-hidden="true">
         <ellipse cx="48" cy="64" rx="36" ry="4.5" fill="rgba(88,204,2,0.18)"/>

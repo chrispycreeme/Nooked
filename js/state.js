@@ -81,10 +81,17 @@ function loadPersistedState() {
     if (onboardingStep > 3) onboardingStep = 3;
     if (onboardingStep < 1) onboardingStep = 1;
 
+    // Migrate removed transport modes ('tricycle', 'jeepney') to 'walk'
+    const validTransportIds = ['walk', 'bike', 'car'];
+    const transportModeId = validTransportIds.includes(parsed.transportModeId)
+      ? parsed.transportModeId
+      : 'walk';
+
     return {
       ...defaults,
       ...parsed,
       onboardingStep,
+      transportModeId,
       customSchools,
       scheduleBlocks: Array.isArray(parsed.scheduleBlocks) ? parsed.scheduleBlocks : [],
       userSpots,
